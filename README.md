@@ -1,16 +1,115 @@
-# React + Vite
+# 💸 Financeiro Patota
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplicativo web (mobile-first) para dividir despesas de um grupo de amigos ("a Patota") e acertar as contas: quem pagou, quem deve a quem, quanto falta e qual a chave Pix para pagar.
 
-Currently, two official plugins are available:
+## Funcionalidades
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Seleção de perfil** – ao abrir, a pessoa escolhe quem é. A escolha fica salva no `localStorage` (`patota_user`). Não há login para usar o app (por enquanto).
+- **Administração** (`#/admin`) – login com e-mail e senha (Supabase Auth) para ver a **visão geral** de todas as dívidas, editar o nome do grupo, adicionar/renomear/ativar/desativar/excluir membros e cadastrar chaves Pix. Renomear um membro atualiza também o histórico.
+- **Dívidas (dashboard)** – no perfil individual mostra o **total que a pessoa deve** e o **total que vai receber**; e o saldo líquido. Cada dívida (saldo líquido entre um par) traz:
+  - composição do valor (cada lançamento soma ou abate);
+  - data limite (maior vencimento entre os lançamentos do par);
+  - chave Pix do credor com botão "Copiar";
+  - botão **Liquidar Pgt** para registrar pagamento total ou parcial.
+- **Lançar despesa** – valor, descrição, quem pagou, vencimento opcional e entre quem dividir (divisão igualitária, com atalhos "Todos" / "Só pagador").
+- **Histórico (extrato)** – todos os lançamentos e pagamentos, do mais recente ao mais antigo. Quem fez o lançamento (e o administrador logado) pode **editar** ou **apagar**; pagamentos só podem ser apagados.
+- Perfil individual vê apenas as dívidas em que está envolvido; "Geral" vê todas.
 
-## React Compiler
+## Stack
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Camada | Tecnologia |
+| --- | --- |
+| UI | React 19 (JavaScript/JSX), layout responsivo mobile + desktop, glassmorphism |
+| Build/dev | Vite 8 + `@vitejs/plugin-react` |
+| Estilo | Tailwind CSS 4 (`@tailwindcss/vite`), tema neon escuro |
+| Fonte / ícones | Plus Jakarta Sans (Google Fonts) / `lucide-react` |
+| Backend/DB/Auth | Supabase (Postgres + Auth, acesso direto do browser com a anon key) |
+| Lint | ESLint 9 (flat config, react-hooks, react-refresh) |
+| Deploy | Vercel |
 
-## Expanding the ESLint configuration
+## Estrutura
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```
+financeiro-patota/
+├── index.html
+├── supabase/migrations/001_members_settings.sql   # tabelas members/app_settings + RLS
+└── src/
+    ├── main.jsx
+    ├── App.jsx               # orquestra hooks, rotas (hash) e telas
+    ├── supabaseClient.js
+    ├── index.css             # tokens, glassmorphism e componentes utilitários
+    ├── lib/
+    │   ├── debts.js          # cálculo de dívidas (centavos inteiros, puro e testável)
+    │   └── format.js         # moeda, datas e parse de valores (pt-BR)
+    ├── hooks/                # useAuth, useMembers, useExpenses, useRoute
+    └── components/           # AppShell, ProfilePicker, DebtsView, ExpenseForm,
+                              # HistoryView, SettlementModal, AdminView, ui
+```
+
+## Como as dívidas são calculadas
+
+1. Tudo é calculado em **centavos inteiros**. Cada despesa é dividida igualmente entre os `involved` (sem duplicatas); a sobra de centavos vai 1 a 1 para os primeiros da lista em ordem alfabética, então a soma das partes é sempre exata. Quem pagou não deve a si mesmo.
+2. Para cada **par** de pessoas soma-se o saldo líquido entre elas (lançamentos em ambos os sentidos se compensam).
+3. Pagamentos (`is_settlement = true`) são gravados como uma despesa em que `payer` é quem paga e `involved = [credor]`, abatendo o saldo do par.
+4. Pares com saldo zero somem; o resultado é ordenado do maior para o menor valor. O par é guardado como `{a, b}` (nomes com hífen ou qualquer caractere funcionam).
+
+## Modelo de dados (Supabase)
+
+Tabela `expenses`:
+
+| Coluna | Descrição |
+| --- | --- |
+| `id` | texto, gerado no cliente (`Date.now().toString()`) |
+| `title` | descrição |
+| `amount` | valor total |
+| `payer` | nome de quem pagou |
+| `due_date` | data limite (opcional) |
+| `involved` | lista de nomes que dividem o valor |
+| `date_added` | timestamp ISO |
+| `is_settlement` | `true` quando é pagamento de dívida |
+
+> A tabela `expenses` já existia; sua estrutura acima foi deduzida do código.
+
+Migrações: `001_members_settings.sql` (membros/configurações) e `002_expenses_created_by.sql` (coluna `created_by` em `expenses`).
+
+Tabelas novas (001):
+
+- `members` – `id`, `name` (único), `pix_key`, `active`, `position`.
+- `app_settings` – linha única com `group_name`.
+
+RLS: leitura aberta (anon) e escrita só para usuários autenticados (admin).
+
+## Configuração
+
+Pré-requisitos: Node.js 20+ e um projeto Supabase.
+
+1. `npm install`
+2. No Supabase, rode `supabase/migrations/001_members_settings.sql` (SQL Editor).
+3. Em *Authentication > Users*, crie o usuário administrador (e-mail + senha) e desative *Allow new users to sign up*.
+4. Crie `.env.local` (ignorado pelo git via `*.local`):
+
+```env
+VITE_SUPABASE_URL=https://SEU_PROJETO.supabase.co
+VITE_SUPABASE_ANON_KEY=sua_anon_key
+```
+
+5. `npm run dev`, abra `#/admin`, entre e cadastre as chaves Pix de cada membro.
+
+> `VITE_MEMBERS` e `VITE_PIX_KEYS` não são mais usadas — membros e Pix agora ficam no banco.
+
+## Scripts
+
+```bash
+npm run dev       # servidor de desenvolvimento
+npm run build     # build de produção em dist/
+npm run preview   # serve o build localmente
+npm run lint      # ESLint
+```
+
+## Deploy
+
+Hospedado na Vercel. Defina `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` nas Environment Variables do projeto (ficam visíveis no bundle, como é normal para a anon key).
+
+## Pontos de atenção conhecidos
+
+Veja a seção de melhorias em [`CLAUDE.md`](./CLAUDE.md) (RLS da tabela `expenses`, testes, histórico do git com dados antigos, etc.).
