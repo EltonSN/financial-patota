@@ -1,6 +1,14 @@
 @import "tailwindcss";
 
+/* Fonte do título do app (Sprite Graffiti: uso pessoal; ver CLAUDE.md). */
+@font-face {
+  font-family: "Sprite Graffiti";
+  src: url("/fonts/sprite-graffiti.otf") format("opentype");
+  font-display: swap;
+}
+
 @theme {
+  --font-brand: "Sprite Graffiti", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --animate-rise: rise 0.55s var(--ease-soft) both;

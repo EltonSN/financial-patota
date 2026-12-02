@@ -1,5 +1,6 @@
 import { Lock, PiggyBank, Plane, Settings } from 'lucide-react';
 import { Logo, Backdrop } from './AppShell';
+import Footer from './Footer';
 import { ThemeToggle } from './AccountView';
 
 function SpaceCard({ href, icon: Icon, title, text, badge, index }) {
@@ -24,12 +25,12 @@ function SpaceCard({ href, icon: Icon, title, text, badge, index }) {
 /** Tela inicial: escolha entre o espaço privado (Patota, com PIN) e o público (PatoTrip). */
 export default function SpacePicker({ groupName, theme, setTheme }) {
   return (
-    <div className="relative grid min-h-dvh place-items-center px-4 py-10">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-10">
       <Backdrop />
       <section className="glass-strong w-full max-w-md animate-pop rounded-[2rem] p-6 sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
           <Logo className="mb-4 size-24" />
-          <h1 translate="no" className="text-2xl font-extrabold tracking-tight">{groupName}</h1>
+          <h1 translate="no" className="font-brand text-4xl font-normal uppercase leading-none tracking-wide">{groupName}</h1>
           <h2 className="mt-1 text-lg font-semibold text-slate-200">Para onde vamos?</h2>
           <p className="mt-1 text-pretty text-sm text-slate-400">Escolha o espaço que você quer abrir.</p>
         </div>
@@ -62,6 +63,7 @@ export default function SpacePicker({ groupName, theme, setTheme }) {
           <Settings className="size-4" aria-hidden="true" /> Administração
         </a>
       </section>
+      <Footer />
     </div>
   );
 }

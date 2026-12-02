@@ -13,6 +13,7 @@ const MESSAGES = {
   locked: 'Muitas tentativas erradas. Aguarde alguns minutos e tente de novo.',
   wrong_current: 'O PIN atual está incorreto.',
   same_pin: 'O novo PIN precisa ser diferente do atual.',
+  wrong_profile: 'Esse PIN não é desse perfil. Confira se escolheu o seu nome.',
   pin_in_use: 'Esse PIN não pode ser usado. Escolha outro.',
   not_available: 'Esse perfil já tem PIN. Se esqueceu, peça um reset ao administrador.',
   admin_session: 'Você está logado na Administração. Saia de lá antes de entrar com PIN.',

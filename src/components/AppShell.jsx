@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { PiggyBank, PlusCircle, List, Settings, LogOut, Plane, CalendarClock } from 'lucide-react';
 import { TRIP_ROUTES } from '../hooks/useRoute';
 import { Avatar } from './ui';
+import Footer from './Footer';
 
 const NAV = [
   { route: 'dividas', label: 'Dívidas', icon: PiggyBank },
@@ -18,7 +19,7 @@ const TRIP_NAV = [
 /** Alternador entre os dois espaços: Patota (dívidas do grupo) e PatoTrip (viagens). */
 function SpaceSwitch({ space }) {
   const items = [
-    { id: 'patota', label: 'Patota', href: '#/dividas', icon: PiggyBank },
+    { id: 'patota', label: 'Patotinha', href: '#/dividas', icon: PiggyBank },
     { id: 'trip', label: 'PatoTrip', href: '#/viagens', icon: Plane },
   ];
   return (
@@ -131,7 +132,7 @@ export default function AppShell({ route, user, hasAccount, groupName, onSwitchU
               className="mb-8 flex items-center gap-3 rounded-2xl px-1 transition-opacity hover:opacity-80"
             >
               <Logo />
-              <p translate="no" className="text-lg font-extrabold leading-tight tracking-tight">
+              <p translate="no" className="font-brand text-2xl font-normal uppercase leading-none tracking-wide">
                 {groupName}
               </p>
             </a>
@@ -178,7 +179,7 @@ export default function AppShell({ route, user, hasAccount, groupName, onSwitchU
           <header className="flex items-center justify-between gap-3 pb-1 pt-[max(1rem,env(safe-area-inset-top))] lg:hidden">
             <a href="#/inicio" aria-label={`${groupName}: ir para a tela inicial`} className="flex min-w-0 items-center gap-2.5 transition-opacity hover:opacity-80">
               <Logo className="size-11" />
-              <h1 translate="no" className="min-w-0 truncate text-base font-bold tracking-tight">
+              <h1 translate="no" className="font-brand min-w-0 truncate text-xl font-normal uppercase leading-none tracking-wide">
                 {groupName}
               </h1>
             </a>
@@ -209,9 +210,10 @@ export default function AppShell({ route, user, hasAccount, groupName, onSwitchU
             <SpaceSwitch space={space} />
           </div>
 
-          <main id="conteudo" tabIndex={-1} className="py-5 pb-40 outline-none lg:py-10 lg:pb-12">
+          <main id="conteudo" tabIndex={-1} className="pt-5 outline-none lg:pt-10">
             {children}
           </main>
+          <Footer className="pb-32 pt-10 lg:pb-8" />
         </div>
       </div>
 

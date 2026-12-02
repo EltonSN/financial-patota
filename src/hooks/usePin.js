@@ -39,18 +39,23 @@ export function usePin(auth) {
   }, []);
 
   const call = useCallback(
-    async (fn, args) => {
+    async (fn, args, expected) => {
       const blocked = await ensureSession();
       if (blocked) return { ok: false, error: blocked };
       const { data, error } = await supabase.rpc(fn, args);
       if (error || !data) return { ok: false, error: 'network' };
+      if (data.ok && expected && data.name !== expected) {
+        // PIN válido, mas de outra pessoa: não entra como ela (o chamador pediu um perfil específico).
+        await supabase.rpc('pin_logout');
+        return { ok: false, error: 'wrong_profile' };
+      }
       if (data.ok) setState({ memberId: data.member_id, ready: true });
       return data;
     },
     [ensureSession],
   );
 
-  const login = useCallback((pin) => call('pin_login', { p_pin: pin }), [call]);
+  const login = useCallback((pin, expected) => call('pin_login', { p_pin: pin }, expected), [call]);
   const setup = useCallback((memberId, pin) => call('pin_setup', { p_member_id: memberId, p_pin: pin }), [call]);
 
   const logout = useCallback(async () => {

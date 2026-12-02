@@ -232,7 +232,7 @@ export default function AccountView({ member, theme, setTheme, onSaved, onLogout
       </section>
 
       <button type="button" onClick={onLogout} className="btn btn-ghost w-full sm:w-auto">
-        <LogOut className="size-4" aria-hidden="true" /> Sair da Patota
+        <LogOut className="size-4" aria-hidden="true" /> Sair da PatotaFin
       </button>
     </div>
   );

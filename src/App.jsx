@@ -51,7 +51,8 @@ export default function App() {
   const membersState = useMembers();
   const expensesState = useExpenses();
   const tripsState = useTrips(TRIP_ROUTES.includes(route));
-  const [guestName, setGuestName] = useState(readGuest);
+  const [storedGuest, setGuestName] = useState(readGuest);
+  const [pinTarget, setPinTarget] = useState(null); // membro da Patota escolhido no PatoTrip (pede PIN)
   const [settling, setSettling] = useState(null);
   const [editing, setEditing] = useState(null);
   const [toast, setToast] = useState(null);
@@ -74,6 +75,8 @@ export default function App() {
   const isAdmin = Boolean(auth.session);
   const isTrip = TRIP_ROUTES.includes(route);
   // No PatoTrip (público) quem tem PIN usa o próprio nome; os demais escolhem um nome, sem senha.
+  // Convidado = nome que não é de membro da Patota; membros só entram no PatoTrip com PIN.
+  const guestName = activeMembers.some((m) => m.name === storedGuest) ? '' : storedGuest;
   const tripUser = user || guestName;
 
   const pickGuest = (name) => {
@@ -82,6 +85,7 @@ export default function App() {
   };
 
   const switchUser = async () => {
+    setPinTarget(null);
     if (user) {
       await pin.logout();
       go('inicio');
@@ -113,7 +117,7 @@ export default function App() {
   const onAdminChanged = useCallback(() => reloadMembers(), [reloadMembers]);
 
   useEffect(() => {
-    document.title = `${settings.group_name} · Contas da patota`;
+    document.title = `${settings.group_name} · Contas da patotinha`;
   }, [settings.group_name]);
 
   if (loadingMembers || loadingExpenses || !pin.ready) {
@@ -158,12 +162,20 @@ export default function App() {
         </div>
       );
     }
-    const names = [...new Set([...tripsState.trips.flatMap((t) => t.members.map((m) => m.name)), ...activeMembers.map((m) => m.name)])];
+    if (pinTarget) {
+      return <PinGate groupName={settings.group_name} pin={pin} expected={pinTarget} onBack={() => setPinTarget(null)} />;
+    }
+    const memberNames = new Set(activeMembers.map((m) => m.name));
+    const guests = new Set(tripsState.trips.flatMap((t) => t.members.filter((m) => m.isGuest).map((m) => m.name)));
+    const people = [
+      ...activeMembers.map((m) => ({ id: m.id, name: m.name, locked: true })),
+      ...[...guests].filter((n) => !memberNames.has(n)).map((n) => ({ id: `guest-${n}`, name: n, locked: false })),
+    ].sort((x, y) => x.name.localeCompare(y.name, 'pt-BR'));
     return (
       <ProfilePicker
-        members={names.sort((x, y) => x.localeCompare(y, 'pt-BR')).map((n) => ({ id: n, name: n }))}
+        members={people}
         groupName={settings.group_name}
-        onPick={pickGuest}
+        onPick={(p) => (p.locked ? setPinTarget(p.name) : pickGuest(p.name))}
         emptyText="Nenhuma viagem ainda. Peça para alguém da Patota criar a primeira."
       />
     );

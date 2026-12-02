@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, KeyRound, Lock } from 'lucide-react';
 import { Field, Spinner } from './ui';
 import { Logo, Backdrop } from './AppShell';
+import Footer from './Footer';
 import { MemberGrid } from './ProfilePicker';
 import { PIN_MIN, cleanPin, isValidPin, pinErrorMessage } from '../lib/pin';
 
@@ -14,7 +15,7 @@ const pinInputProps = {
   className: 'input tnum text-center text-2xl tracking-[0.5em]',
 };
 
-function LoginStep({ onLogin, onSetup }) {
+function LoginStep({ onLogin, onSetup, expected }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,7 +36,7 @@ function LoginStep({ onLogin, onSetup }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <Field label="Seu PIN" htmlFor="pin-login">
+      <Field label={expected ? `PIN de ${expected}` : 'Seu PIN'} htmlFor="pin-login">
         <input
           id="pin-login"
           name="pin"
@@ -131,31 +132,39 @@ function SetupStep({ candidates, onSetup, onBack }) {
 }
 
 /** Porta do espaço da Patota: PIN identifica o membro; primeiro acesso cria o PIN. */
-export default function PinGate({ groupName, pin }) {
+/** `expected`: nome já escolhido (ex.: no PatoTrip); o PIN precisa ser dessa pessoa. `onBack`: troca o link "Trocar de espaço". */
+export default function PinGate({ groupName, pin, expected, onBack }) {
   const [mode, setMode] = useState('login');
   return (
-    <div className="relative grid min-h-dvh place-items-center px-4 py-10">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-10">
       <Backdrop />
       <section className="glass-strong w-full max-w-md animate-pop rounded-[2rem] p-6 sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
           <Logo className="mb-4 size-20" />
-          <h1 translate="no" className="text-2xl font-extrabold tracking-tight">{groupName}</h1>
+          <h1 translate="no" className="font-brand text-4xl font-normal uppercase leading-none tracking-wide">{groupName}</h1>
           <h2 className="mt-1 text-lg font-semibold text-slate-200">
-            {mode === 'login' ? 'Digite seu PIN' : 'Primeiro acesso'}
+            {mode === 'login' ? (expected ? `Olá, ${expected}` : 'Digite seu PIN') : 'Primeiro acesso'}
           </h2>
-          <p className="mt-1 text-pretty text-sm text-slate-400">Espaço privado dos membros da Patota.</p>
+          <p className="mt-1 text-pretty text-sm text-slate-400">Espaço privado dos membros da Patotinha.</p>
         </div>
 
         {mode === 'login' ? (
-          <LoginStep onLogin={pin.login} onSetup={() => setMode('setup')} />
+          <LoginStep onLogin={(p) => pin.login(p, expected)} onSetup={() => setMode('setup')} expected={expected} />
         ) : (
           <SetupStep candidates={pin.candidates} onSetup={pin.setup} onBack={() => setMode('login')} />
         )}
 
-        <a href="#/inicio" className="mt-2 flex min-h-11 items-center justify-center text-sm font-medium text-slate-400 transition-colors hover:text-slate-100">
-          Trocar de espaço
-        </a>
+        {onBack ? (
+          <button type="button" onClick={onBack} className="mt-2 flex min-h-11 w-full items-center justify-center text-sm font-medium text-slate-400 transition-colors hover:text-slate-100">
+            Voltar
+          </button>
+        ) : (
+          <a href="#/inicio" className="mt-2 flex min-h-11 items-center justify-center text-sm font-medium text-slate-400 transition-colors hover:text-slate-100">
+            Trocar de espaço
+          </a>
+        )}
       </section>
+      <Footer />
     </div>
   );
 }
