@@ -1,13 +1,21 @@
-import { useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { AvatarContext } from './avatarContext';
 
 export function Avatar({ name = '?', size = 'md' }) {
-  const dim = size === 'lg' ? 'size-14 text-xl' : size === 'sm' ? 'size-8 text-xs' : 'size-10 text-sm';
+  const photos = useContext(AvatarContext);
+  const url = photos[name];
+  const [failed, setFailed] = useState(null); // URL que falhou ao carregar
+  const dim = size === 'lg' ? 'size-14 text-xl' : size === 'xl' ? 'size-24 text-4xl' : size === 'sm' ? 'size-8 text-xs' : 'size-10 text-sm';
   return (
     <span
       aria-hidden="true"
-      className={`grid shrink-0 place-items-center rounded-full bg-white/[0.08] font-bold text-slate-100 ring-1 ring-white/10 ${dim}`}
+      className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-white/[0.08] font-bold text-slate-100 ring-1 ring-white/10 ${dim}`}
     >
-      {name.trim().charAt(0).toUpperCase() || '?'}
+      {url && failed !== url ? (
+        <img src={url} alt="" className="size-full object-cover" onError={() => setFailed(url)} />
+      ) : (
+        name.trim().charAt(0).toUpperCase() || '?'
+      )}
     </span>
   );
 }

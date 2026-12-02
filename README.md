@@ -4,7 +4,7 @@ Aplicativo web (mobile-first) para dividir despesas de um grupo de amigos ("a Pa
 
 ## Funcionalidades
 
-- **Seleção de perfil** – ao abrir, a pessoa escolhe quem é. A escolha fica salva no `localStorage` (`patota_user`). Não há login para usar o app (por enquanto).
+- **Escolha do espaço** – a tela inicial oferece **Patota** (privada, entra com PIN; o PIN identifica o membro, primeiro acesso cria o PIN, o membro troca o PIN em Configurações e o admin reseta se esquecer) e **PatoTrip** (aberto a convidados, sem PIN). Requer a migração `006` e login anônimo habilitado no Supabase.
 - **Administração** (`#/admin`) – login com e-mail e senha (Supabase Auth) para ver a **visão geral** de todas as dívidas, editar o nome do grupo, adicionar/renomear/ativar/desativar/excluir membros e cadastrar chaves Pix. Renomear um membro atualiza também o histórico.
 - **Dívidas (dashboard)** – no perfil individual mostra o **total que a pessoa deve** e o **total que vai receber**; e o saldo líquido. Cada dívida (saldo líquido entre um par) traz:
   - composição do valor (cada lançamento soma ou abate);
@@ -41,7 +41,7 @@ Aplicativo web (mobile-first) para dividir despesas de um grupo de amigos ("a Pa
 ```
 financeiro-patota/
 ├── index.html
-├── supabase/migrations/       # 001–005 (schema, RLS, rename_member, realtime)
+├── supabase/migrations/       # 001–006 (schema, RLS, rename_member, realtime, PIN)
 └── src/
     ├── main.jsx
     ├── App.jsx               # orquestra hooks, rotas (hash) e telas

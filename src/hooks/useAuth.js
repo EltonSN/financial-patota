@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 
-/** Sessão do Supabase Auth (usada apenas pela tela de administração). */
+/** Sessão de admin do Supabase Auth (e-mail/senha). Sessões anônimas do PIN ficam de fora. */
 export function useAuth() {
-  const [session, setSession] = useState(null);
+  const [raw, setRaw] = useState(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let active = true;
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
-      setSession(data.session);
+      setRaw(data.session);
       setReady(true);
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => setRaw(next));
     return () => {
       active = false;
       data.subscription.unsubscribe();
@@ -25,6 +25,9 @@ export function useAuth() {
     [],
   );
   const signOut = useCallback(() => supabase.auth.signOut(), []);
+
+  // Sessões anônimas (PIN da Patota) não são admin: só conta login por e-mail/senha.
+  const session = raw && !raw.user.is_anonymous ? raw : null;
 
   return { session, ready, signIn, signOut };
 }

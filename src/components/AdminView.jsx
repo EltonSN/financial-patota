@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LogIn, LogOut, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { KeyRound, LogIn, LogOut, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { Avatar, Field, Spinner } from './ui';
 import DebtsView from './DebtsView';
@@ -71,7 +71,7 @@ function LoginForm({ signIn }) {
   );
 }
 
-function MemberRow({ member, usage, onSave, onDelete }) {
+function MemberRow({ member, usage, hasPin, onSave, onDelete, onResetPin }) {
   const [name, setName] = useState(member.name);
   const [pix, setPix] = useState(member.pix_key ?? '');
   const [active, setActive] = useState(member.active);
@@ -96,6 +96,14 @@ function MemberRow({ member, usage, onSave, onDelete }) {
     if (!window.confirm(`Excluir ${member.name}? Essa ação não pode ser desfeita.`)) return;
     const err = await onDelete(member);
     if (err) setMsg({ error: true, text: err });
+  };
+
+  const resetPin = async () => {
+    if (!window.confirm(`Resetar o PIN de ${member.name}? No próximo acesso à Patota, a pessoa vai criar um novo PIN.`)) return;
+    setBusy(true);
+    const err = await onResetPin(member);
+    setBusy(false);
+    setMsg(err ? { error: true, text: err } : { error: false, text: 'PIN resetado. A pessoa cria um novo no próximo acesso.' });
   };
 
   const id = `m-${member.id}`;
@@ -125,7 +133,15 @@ function MemberRow({ member, usage, onSave, onDelete }) {
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="size-4 accent-rose-400" />
           Ativo (aparece nos lançamentos)
         </label>
-        <div className="ml-auto flex gap-2">
+        <span className="chip" translate="no">
+          <KeyRound className="size-3" aria-hidden="true" /> {hasPin ? 'PIN configurado' : 'Sem PIN'}
+        </span>
+        <div className="ml-auto flex flex-wrap gap-2">
+          {hasPin && (
+            <button type="button" onClick={resetPin} disabled={busy} className="btn btn-ghost">
+              <KeyRound className="size-4" aria-hidden="true" /> Resetar PIN
+            </button>
+          )}
           <button type="button" onClick={remove} aria-label={`Excluir ${member.name}`} className="btn btn-danger !px-3">
             <Trash2 className="size-4" aria-hidden="true" />
           </button>
@@ -143,6 +159,7 @@ function MemberRow({ member, usage, onSave, onDelete }) {
 
 function AdminPanel({ session, signOut, members, settings, onChanged, onRenamed, debts, onSettle, notify }) {
   const [usage, setUsage] = useState({});
+  const [pinIds, setPinIds] = useState(() => new Set());
   const [groupName, setGroupName] = useState(settings.group_name);
   const [groupMsg, setGroupMsg] = useState(null);
   const [newName, setNewName] = useState('');
@@ -151,9 +168,15 @@ function AdminPanel({ session, signOut, members, settings, onChanged, onRenamed,
 
   const loadUsage = useCallback(async () => setUsage(await fetchUsage()), []);
 
+  const loadPins = useCallback(async () => {
+    const { data } = await supabase.rpc('pin_admin_status');
+    setPinIds(new Set(data ?? []));
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetchUsage().then((counts) => active && setUsage(counts));
+    supabase.rpc('pin_admin_status').then(({ data }) => active && setPinIds(new Set(data ?? [])));
     return () => {
       active = false;
     };
@@ -182,6 +205,13 @@ function AdminPanel({ session, signOut, members, settings, onChanged, onRenamed,
     if (error) return friendly(error);
     if (renamed) onRenamed(member.name, name);
     await Promise.all([onChanged(), loadUsage()]);
+    return null;
+  };
+
+  const resetPin = async (member) => {
+    const { error } = await supabase.rpc('pin_admin_reset', { p_member_id: member.id });
+    if (error) return friendly(error);
+    await loadPins();
     return null;
   };
 
@@ -244,8 +274,10 @@ function AdminPanel({ session, signOut, members, settings, onChanged, onRenamed,
               key={`${m.id}-${m.name}-${m.pix_key}-${m.active}`}
               member={m}
               usage={usage[m.name] ?? 0}
+              hasPin={pinIds.has(m.id)}
               onSave={saveMember}
               onDelete={deleteMember}
+              onResetPin={resetPin}
             />
           ))}
         </ul>

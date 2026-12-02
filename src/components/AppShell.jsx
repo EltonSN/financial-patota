@@ -68,16 +68,13 @@ export function Backdrop() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 -z-10 bg-[#050304]"
-      style={{
-        backgroundImage:
-          'radial-gradient(120% 55% at 50% -8%, rgb(150 24 48 / 0.6), rgb(78 12 28 / 0.3) 42%, transparent 72%), radial-gradient(60% 40% at 100% 100%, rgb(110 16 36 / 0.22), transparent 70%)',
-      }}
+      className="pointer-events-none fixed inset-0 -z-10 bg-[var(--app-bg)]"
+      style={{ backgroundImage: 'var(--backdrop-image)' }}
     />
   );
 }
 
-export default function AppShell({ route, user, groupName, onSwitchUser, children }) {
+export default function AppShell({ route, user, hasAccount, groupName, onSwitchUser, children }) {
   const skip = (e) => {
     e.preventDefault();
     const main = document.getElementById('conteudo');
@@ -129,7 +126,7 @@ export default function AppShell({ route, user, groupName, onSwitchUser, childre
         <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col justify-between py-8 lg:flex">
           <div>
             <a
-              href="#/dividas"
+              href="#/inicio"
               aria-label={`${groupName}: ir para a tela inicial`}
               className="mb-8 flex items-center gap-3 rounded-2xl px-1 transition-opacity hover:opacity-80"
             >
@@ -148,12 +145,21 @@ export default function AppShell({ route, user, groupName, onSwitchUser, childre
           {user && (
             <div className="glass flex items-center gap-3 rounded-2xl p-3">
               <Avatar name={user} />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-slate-400">Acessando como</p>
-                <p className="truncate text-sm font-semibold" translate="no">
-                  {user}
-                </p>
-              </div>
+              {hasAccount ? (
+                <a href="#/conta" aria-label="Abrir configurações" className="min-w-0 flex-1 rounded-lg transition-opacity hover:opacity-80">
+                  <p className="text-xs text-slate-400">Configurações</p>
+                  <p className="truncate text-sm font-semibold" translate="no">
+                    {user}
+                  </p>
+                </a>
+              ) : (
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-slate-400">Acessando como</p>
+                  <p className="truncate text-sm font-semibold" translate="no">
+                    {user}
+                  </p>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={onSwitchUser}
@@ -170,22 +176,30 @@ export default function AppShell({ route, user, groupName, onSwitchUser, childre
         <div className="min-w-0 flex-1">
           {/* Header (mobile) */}
           <header className="flex items-center justify-between gap-3 pb-1 pt-[max(1rem,env(safe-area-inset-top))] lg:hidden">
-            <a href="#/dividas" aria-label="Ir para a tela inicial" className="shrink-0 transition-opacity hover:opacity-80">
+            <a href="#/inicio" aria-label={`${groupName}: ir para a tela inicial`} className="flex min-w-0 items-center gap-2.5 transition-opacity hover:opacity-80">
               <Logo className="size-11" />
-            </a>
-            <h1 translate="no" className="min-w-0 truncate text-base font-bold tracking-tight">
-              <a href="#/dividas" className="transition-opacity hover:opacity-80">
+              <h1 translate="no" className="min-w-0 truncate text-base font-bold tracking-tight">
                 {groupName}
+              </h1>
+            </a>
+            {user && hasAccount ? (
+              <a
+                href="#/conta"
+                aria-label={`Configurações de ${user}`}
+                className="glass flex h-11 min-w-0 max-w-[48%] items-center gap-2 rounded-full py-1 pl-1 pr-3.5 transition-colors hover:bg-white/10"
+              >
+                <Avatar name={user} size="sm" />
+                <span translate="no" className="min-w-0 truncate text-sm font-semibold">{user}</span>
               </a>
-            </h1>
-            {user ? (
+            ) : user ? (
               <button
                 type="button"
                 onClick={onSwitchUser}
                 aria-label={`Trocar perfil (atual: ${user})`}
-                className="glass grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-white/10"
+                className="glass flex h-11 min-w-0 max-w-[48%] items-center gap-2 rounded-full py-1 pl-1 pr-3.5 transition-colors hover:bg-white/10"
               >
                 <Avatar name={user} size="sm" />
+                <span translate="no" className="min-w-0 truncate text-sm font-semibold">{user}</span>
               </button>
             ) : (
               <span className="size-11" />

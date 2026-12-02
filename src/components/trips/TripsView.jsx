@@ -12,10 +12,10 @@ export function AvatarStack({ names, max = 4 }) {
   return (
     <div className="flex -space-x-2" aria-label={`${names.length} membros`} role="img">
       {names.slice(0, max).map((n) => (
-        <span key={n} className="rounded-full ring-2 ring-[#120d0f]"><Avatar name={n} size="sm" /></span>
+        <span key={n} className="rounded-full ring-2 ring-[var(--ring-surface)]"><Avatar name={n} size="sm" /></span>
       ))}
       {names.length > max && (
-        <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-white/10 text-xs font-bold ring-2 ring-[#120d0f]">
+        <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-white/10 text-xs font-bold ring-2 ring-[var(--ring-surface)]">
           +{names.length - max}
         </span>
       )}

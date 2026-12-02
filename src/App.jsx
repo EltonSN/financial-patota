@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './hooks/useAuth';
+import { usePin } from './hooks/usePin';
+import { useTheme } from './hooks/useTheme';
+import { AvatarContext } from './components/avatarContext';
+import AccountView from './components/AccountView';
 import { useMembers } from './hooks/useMembers';
 import { useExpenses } from './hooks/useExpenses';
 import { useRoute, go, TRIP_ROUTES } from './hooks/useRoute';
@@ -7,6 +11,8 @@ import { useTrips } from './hooks/useTrips';
 import { computeDebts } from './lib/debts';
 import AppShell from './components/AppShell';
 import ProfilePicker from './components/ProfilePicker';
+import SpacePicker from './components/SpacePicker';
+import PinGate from './components/PinGate';
 import DebtsView from './components/DebtsView';
 import ExpenseForm from './components/ExpenseForm';
 import HistoryView from './components/HistoryView';
@@ -16,19 +22,22 @@ import TripsView from './components/trips/TripsView';
 import MyInstallmentsView from './components/trips/MyInstallmentsView';
 import { Spinner, Toast, Modal } from './components/ui';
 
-const STORAGE_KEY = 'patota_user';
+// Perfil do PatoTrip (espaço público, sem PIN). A Patota usa a sessão do PIN (banco), não o localStorage.
+const GUEST_KEY = 'patotrip_user';
+const PATOTA_ROUTES = ['dividas', 'lancar', 'historico', 'conta'];
 
-const readUser = () => {
+const readGuest = () => {
   try {
-    return localStorage.getItem(STORAGE_KEY) || '';
+    localStorage.removeItem('patota_user'); // perfil antigo, sem PIN
+    return localStorage.getItem(GUEST_KEY) || '';
   } catch {
     return '';
   }
 };
-const writeUser = (name) => {
+const writeGuest = (name) => {
   try {
-    if (name) localStorage.setItem(STORAGE_KEY, name);
-    else localStorage.removeItem(STORAGE_KEY);
+    if (name) localStorage.setItem(GUEST_KEY, name);
+    else localStorage.removeItem(GUEST_KEY);
   } catch {
     /* storage indisponível: segue sem persistir */
   }
@@ -37,10 +46,12 @@ const writeUser = (name) => {
 export default function App() {
   const { route, param: routeParam } = useRoute();
   const auth = useAuth();
+  const pin = usePin(auth);
+  const [theme, setTheme] = useTheme();
   const membersState = useMembers();
   const expensesState = useExpenses();
   const tripsState = useTrips(TRIP_ROUTES.includes(route));
-  const [storedUser, setStoredUser] = useState(readUser);
+  const [guestName, setGuestName] = useState(readGuest);
   const [settling, setSettling] = useState(null);
   const [editing, setEditing] = useState(null);
   const [toast, setToast] = useState(null);
@@ -58,18 +69,45 @@ export default function App() {
   const activeMembers = useMemo(() => members.filter((m) => m.active), [members]);
   const debts = useMemo(() => computeDebts(expenses), [expenses]);
 
-  // O perfil salvo só vale se ainda for um membro ativo (ou a visão geral).
-  const user = activeMembers.some((m) => m.name === storedUser) ? storedUser : '';
+  // Quem está na Patota vem da sessão do PIN (validada no banco); membro inativo não vale.
+  const user = activeMembers.find((m) => m.id === pin.memberId)?.name ?? '';
+  const isAdmin = Boolean(auth.session);
+  const isTrip = TRIP_ROUTES.includes(route);
+  // No PatoTrip (público) quem tem PIN usa o próprio nome; os demais escolhem um nome, sem senha.
+  const tripUser = user || guestName;
 
-  const pickUser = (name) => {
-    writeUser(name);
-    setStoredUser(name);
+  const pickGuest = (name) => {
+    writeGuest(name);
+    setGuestName(name);
   };
 
-  const onRenamed = (oldName, newName) => {
-    if (storedUser === oldName) pickUser(newName);
+  const switchUser = async () => {
+    if (user) {
+      await pin.logout();
+      go('inicio');
+    } else {
+      pickGuest('');
+    }
+  };
+
+  const onRenamed = () => reloadExpenses();
+
+  // Fotos de perfil por nome (o Avatar consulta pelo contexto).
+  const photos = useMemo(
+    () => Object.fromEntries(members.filter((m) => m.avatar_url).map((m) => [m.name, m.avatar_url])),
+    [members],
+  );
+  const me = activeMembers.find((m) => m.id === pin.memberId);
+
+  // Nome mudou: histórico e viagens usam o novo nome.
+  const onProfileSaved = async () => {
+    await Promise.all([reloadMembers(), reloadExpenses(), tripsState.reload()]);
+  };
+
+  // Ao entrar/sair da Patota (ou do admin) os dados protegidos mudam: recarrega.
+  useEffect(() => {
     reloadExpenses();
-  };
+  }, [pin.memberId, isAdmin, reloadExpenses]);
 
   // Alterações do admin recarregam membros (promessa para o painel aguardar).
   const onAdminChanged = useCallback(() => reloadMembers(), [reloadMembers]);
@@ -78,9 +116,9 @@ export default function App() {
     document.title = `${settings.group_name} · Contas da patota`;
   }, [settings.group_name]);
 
-  if (loadingMembers || loadingExpenses) {
+  if (loadingMembers || loadingExpenses || !pin.ready) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#050304]">
+      <div className="grid min-h-dvh place-items-center bg-[var(--app-bg)]">
         <Spinner label="Carregando dados…" />
       </div>
     );
@@ -89,7 +127,7 @@ export default function App() {
   const loadError = membersError || expensesError;
   if (loadError && route !== 'admin') {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#050304] px-4">
+      <div className="grid min-h-dvh place-items-center bg-[var(--app-bg)] px-4">
         <div className="glass-strong max-w-md space-y-3 rounded-3xl p-6 text-center">
           <h1 className="text-xl font-bold">Não foi possível carregar os dados</h1>
           <p className="text-sm text-slate-400">
@@ -106,9 +144,29 @@ export default function App() {
     );
   }
 
-  const isAdmin = Boolean(auth.session);
-  if (!user && route !== 'admin' && !(route === 'historico' && isAdmin)) {
-    return <ProfilePicker members={activeMembers} groupName={settings.group_name} onPick={pickUser} />;
+  if (route === 'inicio') return <SpacePicker groupName={settings.group_name} theme={theme} setTheme={setTheme} />;
+
+  if (PATOTA_ROUTES.includes(route) && !user && !(route === 'historico' && isAdmin)) {
+    return <PinGate groupName={settings.group_name} pin={pin} />;
+  }
+
+  if (isTrip && !tripUser) {
+    if (tripsState.loading) {
+      return (
+        <div className="grid min-h-dvh place-items-center bg-[var(--app-bg)]">
+          <Spinner label="Carregando…" />
+        </div>
+      );
+    }
+    const names = [...new Set([...tripsState.trips.flatMap((t) => t.members.map((m) => m.name)), ...activeMembers.map((m) => m.name)])];
+    return (
+      <ProfilePicker
+        members={names.sort((x, y) => x.localeCompare(y, 'pt-BR')).map((n) => ({ id: n, name: n }))}
+        groupName={settings.group_name}
+        onPick={pickGuest}
+        emptyText="Nenhuma viagem ainda. Peça para alguém da Patota criar a primeira."
+      />
+    );
   }
 
   const handleAddExpense = async (payload) => {
@@ -168,11 +226,13 @@ export default function App() {
   };
 
   return (
+    <AvatarContext.Provider value={photos}>
     <AppShell
       route={route}
-      user={user}
+      hasAccount={Boolean(user)}
+      user={isTrip ? tripUser : user}
       groupName={settings.group_name}
-      onSwitchUser={() => pickUser('')}
+      onSwitchUser={switchUser}
     >
       {route === 'dividas' && (
         <DebtsView user={user} debts={debts} members={members} onSettle={setSettling} notify={notify} />
@@ -186,7 +246,7 @@ export default function App() {
       {route === 'viagens' && (
         <TripsView
           tripsState={tripsState}
-          user={user}
+          user={tripUser}
           members={activeMembers}
           allMembers={members}
           tripId={routeParam}
@@ -196,7 +256,10 @@ export default function App() {
         />
       )}
       {route === 'parcelas' && (
-        <MyInstallmentsView tripsState={tripsState} user={user} pixOf={pixOf} notify={notify} onSet={handleSetInstallment} />
+        <MyInstallmentsView tripsState={tripsState} user={tripUser} pixOf={pixOf} notify={notify} onSet={handleSetInstallment} />
+      )}
+      {route === 'conta' && me && (
+        <AccountView member={me} theme={theme} setTheme={setTheme} onSaved={onProfileSaved} onLogout={switchUser} notify={notify} />
       )}
       {route === 'admin' && (
         <AdminView
@@ -222,5 +285,6 @@ export default function App() {
       )}
       <Toast toast={toast} />
     </AppShell>
+    </AvatarContext.Provider>
   );
 }
