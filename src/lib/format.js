@@ -4,12 +4,21 @@ const dateTimeFmt = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeS
 
 export const formatBRL = (value) => brl.format(value);
 
+/** Formata centavos inteiros como moeda. */
+export const formatCents = (cents) => brl.format(cents / 100);
+
 /** Formata 'YYYY-MM-DD' como data LOCAL (evita o bug do dia anterior por UTC). */
 export function formatDate(iso) {
   if (!iso) return '';
   const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
   if (!y || !m || !d) return '';
   return dateFmt.format(new Date(y, m - 1, d));
+}
+
+/** Dia de um timestamp (data e hora locais), ex.: '01/12/2026'. */
+export function formatDay(iso) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : dateFmt.format(date);
 }
 
 export function formatDateTime(iso) {

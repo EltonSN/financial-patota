@@ -15,7 +15,7 @@ npm run lint     # ESLint (rodar antes de concluir qualquer mudança)
 npm test         # Vitest (src/lib/*.test.js)
 ```
 
-Valide com `npm run lint` + `npm test` + `npm run build` e, para UI, com `npm run dev` (Playwright CLI para screenshots mobile/desktop). Atenção: no WSL sobre `/mnt/c`, o `npm` do PATH pode ser o do Windows; o `node_modules` precisa ser instalado pelo mesmo ambiente que roda o projeto.
+Valide com `npm run lint` + `npm test` + `npm run build` e, para UI, com `npm run dev` (Playwright CLI para screenshots mobile/desktop; no WSL o wrapper `playwright-cli` falha, use `cmd.exe /c C:\usr\local\playwright-cli.cmd`, e para não escrever no banco mocke `**/rest/v1/**` com `run-code`). Atenção: no WSL sobre `/mnt/c`, o `npm` do PATH pode ser o do Windows; o `node_modules` precisa ser instalado pelo mesmo ambiente que roda o projeto.
 
 ## Arquitetura
 
@@ -24,15 +24,16 @@ Valide com `npm run lint` + `npm test` + `npm run build` e, para UI, com `npm ru
 - `src/lib/export.js`: CSV do extrato.
 - Divisão desigual: `expenses.shares_cents` (int[] paralelo a `involved`; `null` = igual). Em `computeDebts` vira `sharesCents`; a soma tem que fechar com o valor (validado no form).
 - Renomear membro: RPC `rename_member` (migração 004, atômica, inclui `created_by`).
+- **PatoTrip** (espaço de viagens, migração `005`): rotas `#/viagens[/<id>]` e `#/parcelas`; o alternador de espaço fica no `AppShell` (espaço = `TRIP_ROUTES.includes(route)`); `useTrips` só carrega e escuta o realtime nessas rotas; regras puras em `lib/trips.js` (parcelas, status, resumo; testadas); UI em `components/trips/` (helpers/constantes em `tripHelpers.js`, para respeitar o lint do fast refresh). Custo = `trip_costs` (centavos, `payer` = responsável, `installments`, `first_due`) + `trip_cost_shares` (parte de cada um antes de parcelar) + `trip_installment_payments` (ausência = pendente; `claimed` = a pessoa marcou, `paid` = o responsável confirmou). O responsável conta como pago; quem marcou como pago não fica "em atraso". Membros de viagem referenciam nomes (Patota ou convidado); `rename_member` propaga. Perfil só vê viagens em que é membro; editar/apagar custo = responsável ou quem lançou; editar/arquivar/apagar viagem = quem criou; marcar/confirmar parcela = a própria pessoa / o responsável (tudo regra de front-end, RLS aberta). A divisão do custo é sempre igual; o campo de parcelas guarda o texto digitado e normaliza (1–24) ao sair.
 - PWA: `public/manifest.webmanifest` + `public/sw.js` (rede primeiro; só GET do mesmo domínio, nunca dados do Supabase).
 - `src/lib/format.js`: moeda/data pt-BR, `parseMoney`, `toCents`. Datas `YYYY-MM-DD` são tratadas como locais.
-- `src/hooks/`: `useExpenses` (CRUD + mapeamento snake↔camel), `useMembers` (membros + configurações), `useAuth` (Supabase Auth, só admin), `useRoute` (hash `#/dividas|lancar|historico|admin`), `useLiveReload` (Realtime + refetch ao focar a aba; falha em recarga não derruba a tela).
+- `src/hooks/`: `useExpenses` (CRUD + mapeamento snake↔camel), `useMembers` (membros + configurações), `useAuth` (Supabase Auth, só admin), `useTrips` (PatoTrip), `useRoute` (hash `#/dividas|lancar|historico|admin|viagens[/<id>]|parcelas`; retorna `{route, param}`), `useLiveReload` (Realtime + refetch ao focar a aba; falha em recarga não derruba a tela).
 - `src/components/`: telas e UI. Classes utilitárias de design (`.glass`, `.btn`, `.input`, `.label`, `.chip`) ficam em `src/index.css`.
-- Banco: `supabase/migrations/*.sql` (versionar toda alteração de schema aqui). 001–004 foram reconstruídas a partir do código (as originais nunca entraram no git): conferir com o banco real. `003` liga RLS em `expenses` com políticas abertas — **não protege nada ainda**.
+- Banco: `supabase/migrations/*.sql` (versionar toda alteração de schema aqui). 001–005 foram reconstruídas a partir do código (as originais nunca entraram no git): conferir com o banco real. `003` liga RLS em `expenses` com políticas abertas — **não protege nada ainda**.
 - Pagamento de dívida = linha em `expenses` com `is_settlement: true`, `payer` = devedor, `involved: [credor]`.
 - Perfil atual em `localStorage['patota_user']`. Não é autenticação. Só a área admin usa login real; a **Visão geral** (todas as dívidas) existe apenas dentro da Administração.
 - Lançamentos guardam `created_by` (nome do membro; migração `002`). Editar/excluir: o autor (ou o pagador, em registros antigos) e o admin logado (`auth.session`). **Essa regra é só no front-end** — enquanto `expenses` estiver aberto (sem RLS), não é segurança de verdade. Pagamentos (`is_settlement`) só podem ser excluídos, não editados.
-- Composição do valor de cada dívida lista só os lançamentos do mês atual; os anteriores viram uma linha agregada.
+- Composição do valor de cada dívida lista **todos** os lançamentos do par (extrato completo), agrupados por mês, do mais recente ao mais antigo; o resumo abaixo (cobrado, abatido, resta) sempre bate com o valor da dívida.
 - Membros e chaves Pix vêm do banco (tabela `members`); nada de dados pessoais no código ou em env.
 
 ## Convenções
@@ -44,15 +45,16 @@ Valide com `npm run lint` + `npm test` + `npm run build` e, para UI, com `npm ru
 
 ## Backlog
 
-1. **RLS de `expenses` com restrição real** e proteção do app (migração 003 só versiona o estado aberto; restringir exige identificar usuários — Auth/PIN/RPC). Hoje qualquer pessoa com o link lê/altera despesas.
+1. **RLS de `expenses` e das tabelas do PatoTrip com restrição real** e proteção do app (migração 003 só versiona o estado aberto; restringir exige identificar usuários — Auth/PIN/RPC). Hoje qualquer pessoa com o link lê/altera despesas.
 2. **Histórico do git** ainda contém chaves Pix antigas (já removidas do código): avaliar reescrever o histórico e trocar as chaves se necessário.
 3. Testes de hooks/componentes, se valer a pena (a lib pura já tem cobertura).
 4. Ícones PWA em 192/512 e maskable (hoje usa `img/logo.png` 500×500).
-5. Histórico por mês no extrato e paginação de `expenses` (hoje baixa tudo).
+5. PatoTrip: divisão desigual de custos, orçamento previsto × gasto, comprovante, moeda estrangeira, aviso de parcela vencendo.
+6. Histórico por mês no extrato e paginação de `expenses` (hoje baixa tudo).
 
 ## Fluxo de trabalho sugerido
 
 1. Escolher um item do backlog acima (ou pedido do usuário) e confirmar escopo.
 2. Mudanças pequenas e focadas; manter o idioma e estilo existentes.
-3. `npm run lint && npm run build` antes de finalizar.
+3. `npm run lint && npm test && npm run build` antes de finalizar.
 4. Atualizar este arquivo/README quando uma decisão de arquitetura ou um item do backlog mudar.

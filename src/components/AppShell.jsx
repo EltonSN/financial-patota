@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { PiggyBank, PlusCircle, List, Settings, LogOut } from 'lucide-react';
+import { PiggyBank, PlusCircle, List, Settings, LogOut, Plane, CalendarClock } from 'lucide-react';
+import { TRIP_ROUTES } from '../hooks/useRoute';
 import { Avatar } from './ui';
 
 const NAV = [
@@ -8,6 +9,36 @@ const NAV = [
   { route: 'historico', label: 'Histórico', icon: List },
   { route: 'admin', label: 'Admin', icon: Settings },
 ];
+
+const TRIP_NAV = [
+  { route: 'viagens', label: 'Viagens', icon: Plane },
+  { route: 'parcelas', label: 'Minhas parcelas', icon: CalendarClock },
+];
+
+/** Alternador entre os dois espaços: Patota (dívidas do grupo) e PatoTrip (viagens). */
+function SpaceSwitch({ space }) {
+  const items = [
+    { id: 'patota', label: 'Patota', href: '#/dividas', icon: PiggyBank },
+    { id: 'trip', label: 'PatoTrip', href: '#/viagens', icon: Plane },
+  ];
+  return (
+    <nav aria-label="Espaço" className="glass flex gap-1 rounded-2xl p-1">
+      {items.map(({ id, label, href, icon: Icon }) => (
+        <a
+          key={id}
+          href={href}
+          aria-current={space === id ? 'true' : undefined}
+          className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors duration-200 ${
+            space === id ? 'bg-black/60 text-white ring-1 ring-white/10' : 'text-slate-400 hover:text-slate-100'
+          }`}
+        >
+          <Icon className={`size-4 ${space === id ? 'text-rose-400' : ''}`} aria-hidden="true" />
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
 
 export function Logo({ className = 'size-11' }) {
   const [failed, setFailed] = useState(false);
@@ -54,8 +85,10 @@ export default function AppShell({ route, user, groupName, onSwitchUser, childre
     main?.scrollIntoView();
   };
 
+  const space = TRIP_ROUTES.includes(route) ? 'trip' : 'patota';
+
   const links = (vertical) =>
-    (vertical ? NAV : NAV.filter((n) => n.route !== 'admin')).map(({ route: r, label, icon: Icon }) => {
+    (space === 'trip' ? TRIP_NAV : vertical ? NAV : NAV.filter((n) => n.route !== 'admin')).map(({ route: r, label, icon: Icon }) => {
       const active = route === r;
       return (
         <a
@@ -105,6 +138,9 @@ export default function AppShell({ route, user, groupName, onSwitchUser, childre
                 {groupName}
               </p>
             </a>
+            <div className="mb-3">
+              <SpaceSwitch space={space} />
+            </div>
             <nav aria-label="Principal" className="glass flex flex-col gap-1 rounded-2xl p-2">
               {links(true)}
             </nav>
@@ -155,6 +191,9 @@ export default function AppShell({ route, user, groupName, onSwitchUser, childre
               <span className="size-11" />
             )}
           </header>
+          <div className="pt-3 lg:hidden">
+            <SpaceSwitch space={space} />
+          </div>
 
           <main id="conteudo" tabIndex={-1} className="py-5 pb-40 outline-none lg:py-10 lg:pb-12">
             {children}

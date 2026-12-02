@@ -10,7 +10,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Avatar, EmptyState } from './ui';
-import { formatBRL, formatDate } from '../lib/format';
+import { formatBRL, formatDate, formatDay } from '../lib/format';
 import { balancesFor, totalsFor } from '../lib/debts';
 
 async function copyText(text) {
@@ -24,10 +24,16 @@ async function copyText(text) {
 
 const signed = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatBRL(Math.abs(value))}`;
 
-const isThisMonth = (iso) => {
+const monthOf = (iso) => {
   const d = new Date(iso);
-  const now = new Date();
-  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const monthTitle = (key) => {
+  if (!key) return 'Sem data';
+  const [y, m] = key.split('-').map(Number);
+  const text = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
+  return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
 function MiniCard({ tone, icon: Icon, label, value, hint }) {
@@ -73,10 +79,19 @@ function DebtRow({ debt, perspective, pix, onSettle, onCopied, id }) {
   const count = `${debt.details.length} ${debt.details.length === 1 ? 'lançamento' : 'lançamentos'}`;
 
   const isCharge = (d) => d.whoOwes === debt.from && !d.isSettlement;
-  const recent = debt.details.filter((d) => isThisMonth(d.dateAdded));
-  const charges = recent.filter(isCharge);
-  const credits = recent.filter((d) => !isCharge(d));
-  const olderCount = debt.details.length - recent.length;
+  // Extrato completo do par, do mais recente ao mais antigo, agrupado por mês.
+  const months = [];
+  [...debt.details]
+    .sort((x, y) => String(y.dateAdded).localeCompare(String(x.dateAdded)))
+    .forEach((det) => {
+      const key = monthOf(det.dateAdded);
+      let group = months[months.length - 1];
+      if (!group || group.key !== key) {
+        group = { key, items: [] };
+        months.push(group);
+      }
+      group.items.push(det);
+    });
 
   // Resumo considera todos os lançamentos, para sempre bater com o valor da dívida.
   const sumCents = (list) => list.reduce((s, d) => s + d.splitCents, 0);
@@ -100,6 +115,7 @@ function DebtRow({ debt, perspective, pix, onSettle, onCopied, id }) {
             {det.title}
           </p>
           <p className="tnum text-xs text-slate-500">
+            {formatDay(det.dateAdded)} ·{' '}
             {det.isSettlement
               ? 'Pagamento abatido'
               : `${formatBRL(det.amount)} · ${det.sharesCents ? 'divisão personalizada' : `dividido entre ${det.involved.length} ${det.involved.length === 1 ? 'pessoa' : 'pessoas'}`}`}
@@ -155,17 +171,13 @@ function DebtRow({ debt, perspective, pix, onSettle, onCopied, id }) {
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
                 Composição do valor
               </h3>
-              <div className="space-y-3">
-                {charges.length > 0 && (
-                  <ul className="space-y-1.5" aria-label="Valores cobrados">
-                    {charges.map(renderItem)}
-                  </ul>
-                )}
-                {credits.length > 0 && (
-                  <ul className="space-y-1.5" aria-label="Valores abatidos">
-                    {credits.map(renderItem)}
-                  </ul>
-                )}
+              <div className="space-y-4">
+                {months.map((g) => (
+                  <section key={g.key || 'sem-data'} aria-label={monthTitle(g.key)}>
+                    <h4 className="mb-1.5 px-1 text-xs font-medium text-slate-500">{monthTitle(g.key)}</h4>
+                    <ul className="space-y-1.5">{g.items.map(renderItem)}</ul>
+                  </section>
+                ))}
               </div>
 
               <dl className="tnum mt-3 space-y-1.5 rounded-2xl border border-white/10 bg-black/20 p-3 text-sm">
@@ -182,11 +194,6 @@ function DebtRow({ debt, perspective, pix, onSettle, onCopied, id }) {
                   <dd className="font-extrabold">{formatBRL(debt.amount)}</dd>
                 </div>
               </dl>
-              {olderCount > 0 && (
-                <p className="mt-2 text-xs text-slate-500">
-                  O resumo inclui {olderCount} {olderCount === 1 ? 'lançamento' : 'lançamentos'} de meses anteriores.
-                </p>
-              )}
             </div>
 
             <div className="grid min-w-0 gap-2 sm:grid-cols-2">

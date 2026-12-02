@@ -5,13 +5,14 @@ import { supabase } from '../supabaseClient';
  * Recarrega os dados quando outro dispositivo altera a tabela (Supabase Realtime)
  * e quando a aba volta ao foco ou a conexão retorna (rede de segurança se o realtime cair).
  */
-export function useLiveReload(table, reload) {
+export function useLiveReload(table, reload, enabled = true) {
   const reloadRef = useRef(reload);
   useEffect(() => {
     reloadRef.current = reload;
   }, [reload]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     let timer;
     const refresh = () => {
       clearTimeout(timer);
@@ -34,5 +35,5 @@ export function useLiveReload(table, reload) {
       window.removeEventListener('online', refresh);
       supabase.removeChannel(channel);
     };
-  }, [table]);
+  }, [table, enabled]);
 }

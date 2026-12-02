@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useMembers } from './hooks/useMembers';
 import { useExpenses } from './hooks/useExpenses';
-import { useRoute, go } from './hooks/useRoute';
+import { useRoute, go, TRIP_ROUTES } from './hooks/useRoute';
+import { useTrips } from './hooks/useTrips';
 import { computeDebts } from './lib/debts';
 import AppShell from './components/AppShell';
 import ProfilePicker from './components/ProfilePicker';
@@ -11,6 +12,8 @@ import ExpenseForm from './components/ExpenseForm';
 import HistoryView from './components/HistoryView';
 import SettlementModal from './components/SettlementModal';
 import AdminView from './components/AdminView';
+import TripsView from './components/trips/TripsView';
+import MyInstallmentsView from './components/trips/MyInstallmentsView';
 import { Spinner, Toast, Modal } from './components/ui';
 
 const STORAGE_KEY = 'patota_user';
@@ -32,10 +35,11 @@ const writeUser = (name) => {
 };
 
 export default function App() {
-  const route = useRoute();
+  const { route, param: routeParam } = useRoute();
   const auth = useAuth();
   const membersState = useMembers();
   const expensesState = useExpenses();
+  const tripsState = useTrips(TRIP_ROUTES.includes(route));
   const [storedUser, setStoredUser] = useState(readUser);
   const [settling, setSettling] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -144,6 +148,20 @@ export default function App() {
       ]
     : [];
 
+  const pixOf = (name) =>
+    members.find((m) => m.name === name)?.pix_key ||
+    tripsState.trips.flatMap((t) => t.members).find((m) => m.name === name && m.pixKey)?.pixKey ||
+    '';
+
+  const handleSetInstallment = async (cost, member, number, next) => {
+    const err = await tripsState.setInstallment(cost.id, member, number, next);
+    const ok = {
+      paid: 'Recebimento confirmado!',
+      claimed: 'Marcado como pago. Aguardando confirmação.',
+    };
+    notify(err ? 'Não foi possível atualizar a parcela.' : (ok[next] ?? 'Parcela desfeita.'), err ? 'error' : 'ok');
+  };
+
   const handleDelete = async (id) => {
     const err = await expensesState.removeExpense(id);
     notify(err ? 'Não foi possível apagar. Tente novamente.' : 'Registro apagado.', err ? 'error' : 'ok');
@@ -164,6 +182,21 @@ export default function App() {
       )}
       {route === 'historico' && (
         <HistoryView expenses={expenses} user={user} isAdmin={isAdmin} onDelete={handleDelete} onEdit={setEditing} />
+      )}
+      {route === 'viagens' && (
+        <TripsView
+          tripsState={tripsState}
+          user={user}
+          members={activeMembers}
+          allMembers={members}
+          tripId={routeParam}
+          notify={notify}
+          pixOf={pixOf}
+          onSet={handleSetInstallment}
+        />
+      )}
+      {route === 'parcelas' && (
+        <MyInstallmentsView tripsState={tripsState} user={user} pixOf={pixOf} notify={notify} onSet={handleSetInstallment} />
       )}
       {route === 'admin' && (
         <AdminView

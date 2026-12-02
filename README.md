@@ -13,6 +13,12 @@ Aplicativo web (mobile-first) para dividir despesas de um grupo de amigos ("a Pa
   - botão **Registrar pagamento** (total ou parcial).
 - **Lançar despesa** – valor, descrição, quem pagou, vencimento opcional e entre quem dividir (divisão igual ou com **valores diferentes** por pessoa, com atalhos "Todos" / "Só quem pagou").
 - **Histórico (extrato)** – todos os lançamentos e pagamentos, do mais recente ao mais antigo. Quem fez o lançamento (e o administrador logado) pode **editar** ou **apagar**; pagamentos só podem ser apagados.
+- **PatoTrip** – segundo espaço, alternado por `Patota | PatoTrip` no topo (mobile) e na sidebar (desktop). Cada pessoa vê só as viagens em que é membro.
+  - **Viagens** (`#/viagens`): nome, destino, período, membros (da Patota ou convidados só daquela viagem), arquivar e apagar. O card mostra total, progresso e o seu saldo.
+  - **Detalhe da viagem** (`#/viagens/<id>`): resumo (total, quitado, aguardando, falta), "Você deve" / "Você vai receber" e três abas: **Custos**, **Minha parte** e **Membros**.
+  - **Custos**: título, descrição, categoria (Estadia, Transporte, Gasolina, Alimentação, Passeios, Outros), valor, responsável pelo pagamento, divisão igual entre os membros e **parcelas** (1 a 24, com 1º vencimento). Mostra o valor mensal por pessoa e quem já pagou.
+  - **Status da parcela**: a pessoa marca "Marquei como pago" e o responsável confirma ("Confirmar recebido"). Estados: Pendente, Aguardando confirmação, Pago, Em atraso, Parcial; o responsável conta como pago.
+  - **Minhas parcelas** (`#/parcelas`): tudo o que você deve em todas as viagens, agrupado por mês, com o valor do mês, próximo vencimento e botão de copiar Pix.
 - **Exportar CSV** do extrato (respeita o filtro; abre no Excel pt-BR).
 - **Tempo real** – mudanças feitas em outro dispositivo aparecem sozinhas (Supabase Realtime) e a aba recarrega ao voltar ao foco.
 - **PWA** – instalável na tela inicial (manifest + service worker simples; dados nunca são cacheados).
@@ -35,7 +41,7 @@ Aplicativo web (mobile-first) para dividir despesas de um grupo de amigos ("a Pa
 ```
 financeiro-patota/
 ├── index.html
-├── supabase/migrations/       # 001–004 (schema, RLS, rename_member, realtime)
+├── supabase/migrations/       # 001–005 (schema, RLS, rename_member, realtime)
 └── src/
     ├── main.jsx
     ├── App.jsx               # orquestra hooks, rotas (hash) e telas
@@ -44,10 +50,13 @@ financeiro-patota/
     ├── lib/
     │   ├── debts.js          # cálculo de dívidas (centavos inteiros, puro e testável)
     │   ├── format.js         # moeda, datas e parse de valores (pt-BR)
-    │   └── export.js         # CSV do extrato
-    ├── hooks/                # useAuth, useMembers, useExpenses, useRoute, useLiveReload
+    │   ├── export.js         # CSV do extrato
+    │   └── trips.js          # PatoTrip: parcelas, status e resumos (puro e testado)
+    ├── hooks/                # useAuth, useMembers, useExpenses, useTrips, useRoute, useLiveReload
     └── components/           # AppShell, ProfilePicker, DebtsView, ExpenseForm,
-                              # HistoryView, SettlementModal, AdminView, ui
+        │                     # HistoryView, SettlementModal, AdminView, ui
+        └── trips/            # TripsView, TripDetail, CostCard, CostForm,
+                              # InstallmentList, MyInstallmentsView, shared, tripHelpers
 ```
 
 ## Como as dívidas são calculadas
@@ -74,21 +83,31 @@ Tabela `expenses`:
 | `created_by` | nome de quem lançou |
 | `shares_cents` | partes em centavos, na mesma ordem de `involved` (`null` = divisão igual) |
 
-Migrações em `supabase/migrations/` (rodar em ordem): `001` membros/configurações, `002` `created_by`, `003` baseline + RLS de `expenses` (políticas ainda abertas), `004` `shares_cents`, função `rename_member` (renomear atômico) e publicação Realtime.
+Tabelas do PatoTrip (migração 005):
 
-Tabelas novas (001):
+| Tabela | Descrição |
+| --- | --- |
+| `trips` | viagem: `name`, `destination`, `start_date`, `end_date`, `archived`, `created_by` |
+| `trip_members` | membros da viagem: `trip_id`, `name`, `is_guest`, `pix_key` (convidados) |
+| `trip_costs` | custo: `title`, `description`, `category`, `amount_cents`, `payer` (responsável), `installments`, `first_due` |
+| `trip_cost_shares` | parte de cada pessoa no custo, em centavos (antes de parcelar) |
+| `trip_installment_payments` | parcelas marcadas (`claimed` ou `paid`); ausência de linha = pendente |
+
+Migrações em `supabase/migrations/` (rodar em ordem): `001` membros/configurações, `002` `created_by`, `003` baseline + RLS de `expenses` (políticas ainda abertas), `004` `shares_cents`, função `rename_member` (renomear atômico) e publicação Realtime, `005` PatoTrip (`trips`, `trip_members`, `trip_costs`, `trip_cost_shares`, `trip_installment_payments`; RLS aberta como `expenses`).
+
+Tabelas de membros e configurações (001):
 
 - `members` – `id`, `name` (único), `pix_key`, `active`, `position`.
 - `app_settings` – linha única com `group_name`.
 
-RLS: leitura aberta (anon) e escrita só para usuários autenticados (admin).
+RLS: `members` e `app_settings` têm leitura aberta (anon) e escrita só para usuários autenticados (admin). `expenses` e as tabelas do PatoTrip ainda têm políticas abertas (veja o backlog em `CLAUDE.md`).
 
 ## Configuração
 
 Pré-requisitos: Node.js 20+ e um projeto Supabase.
 
 1. `npm install`
-2. No Supabase (SQL Editor), rode em ordem `supabase/migrations/001` a `004`.
+2. No Supabase (SQL Editor), rode em ordem `supabase/migrations/001` a `005`.
 3. Em *Authentication > Users*, crie o usuário administrador (e-mail + senha) e desative *Allow new users to sign up*.
 4. Crie `.env.local` (ignorado pelo git via `*.local`):
 
@@ -117,4 +136,4 @@ Hospedado na Vercel. Defina `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` nas E
 
 ## Pontos de atenção conhecidos
 
-Veja a seção de melhorias em [`CLAUDE.md`](./CLAUDE.md) (RLS da tabela `expenses`, testes, histórico do git com dados antigos, etc.).
+Veja o backlog em [`CLAUDE.md`](./CLAUDE.md): RLS de `expenses` e do PatoTrip (hoje abertas, e as regras de quem edita/confirma são só no front-end), histórico do git com dados antigos, ícones PWA e melhorias do PatoTrip.
