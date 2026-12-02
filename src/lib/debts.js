@@ -15,6 +15,7 @@ export function splitCents(totalCents, n) {
  * Calcula as dívidas líquidas entre cada par de pessoas.
  * - Trabalha em centavos inteiros (sem erro de ponto flutuante).
  * - O par é guardado como objeto { a, b } — nomes com hífen/qualquer caractere são seguros.
+ * - `sharesCents` (opcional, paralelo a `involved`) define uma divisão desigual; sem ele a divisão é igual.
  * - Pagamentos (isSettlement) entram como uma despesa em que `payer` quitou a parte de `involved[0]`.
  *
  * @returns {Array<{id, from, to, cents, amount, maxDueDate, details}>} ordenado do maior p/ menor.
@@ -23,11 +24,17 @@ export function computeDebts(expenses) {
   const pairs = new Map(); // chave: `${a}\u0000${b}` com a < b
 
   for (const exp of expenses) {
+    const custom =
+      Array.isArray(exp.sharesCents) && exp.sharesCents.length === (exp.involved ?? []).length
+        ? new Map(exp.involved.map((name, i) => [name, exp.sharesCents[i]]))
+        : null;
     const involved = [...new Set(exp.involved ?? [])].sort((x, y) => x.localeCompare(y, 'pt-BR'));
     if (involved.length === 0) continue;
 
-    const totalCents = toCents(exp.amount);
-    const shares = splitCents(totalCents, involved.length);
+    // Divisão desigual (sharesCents paralelo a involved) ou igual entre todos.
+    const shares = custom
+      ? involved.map((name) => custom.get(name))
+      : splitCents(toCents(exp.amount), involved.length);
 
     involved.forEach((debtor, i) => {
       if (debtor === exp.payer) return;

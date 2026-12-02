@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { useLiveReload } from './useLiveReload';
 
 // snake_case (banco) -> camelCase (app)
 const fromRow = (row) => ({
@@ -12,6 +13,7 @@ const fromRow = (row) => ({
   dateAdded: row.date_added,
   isSettlement: Boolean(row.is_settlement),
   createdBy: row.created_by ?? null,
+  sharesCents: row.shares_cents ?? null,
 });
 
 const newId = () =>
@@ -25,11 +27,16 @@ export function useExpenses() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  const loaded = useRef(false);
+
   const apply = useCallback(({ data, error: err }) => {
-    if (err) setError(err.message);
-    else {
+    if (!err) {
+      loaded.current = true;
       setError(null);
       setExpenses(data.map(fromRow));
+    } else if (!loaded.current) {
+      // Falha em recarga depois de já ter dados não derruba a tela: mantém o que há.
+      setError(err.message);
     }
     setLoading(false);
   }, []);
@@ -44,20 +51,17 @@ export function useExpenses() {
     };
   }, [apply]);
 
+  useLiveReload('expenses', load);
+
   const insert = useCallback(async (row) => {
-    let { error: err } = await supabase.from('expenses').insert([row]);
-    if (err && /created_by/.test(err.message)) {
-      // Migração 002 ainda não aplicada: grava sem o autor.
-      const { created_by: _ignored, ...legacy } = row;
-      ({ error: err } = await supabase.from('expenses').insert([legacy]));
-    }
+    const { error: err } = await supabase.from('expenses').insert([row]);
     if (err) return err.message;
     setExpenses((prev) => [...prev, fromRow(row)]);
     return null;
   }, []);
 
   const addExpense = useCallback(
-    ({ title, amount, payer, dueDate, involved, createdBy }) =>
+    ({ title, amount, payer, dueDate, involved, sharesCents, createdBy }) =>
       insert({
         id: newId(),
         title: title.trim(),
@@ -65,6 +69,7 @@ export function useExpenses() {
         payer,
         due_date: dueDate || null,
         involved,
+        shares_cents: sharesCents ?? null,
         date_added: new Date().toISOString(),
         is_settlement: false,
         created_by: createdBy || null,
@@ -88,13 +93,22 @@ export function useExpenses() {
     [insert],
   );
 
-  const updateExpense = useCallback(async (id, { title, amount, payer, dueDate, involved }) => {
-    const patch = { title: title.trim(), amount, payer, due_date: dueDate || null, involved };
+  const updateExpense = useCallback(async (id, { title, amount, payer, dueDate, involved, sharesCents }) => {
+    const patch = {
+      title: title.trim(),
+      amount,
+      payer,
+      due_date: dueDate || null,
+      involved,
+      shares_cents: sharesCents ?? null,
+    };
     const { error: err } = await supabase.from('expenses').update(patch).eq('id', id);
     if (err) return err.message;
     setExpenses((prev) =>
       prev.map((e) =>
-        e.id === id ? { ...e, title: patch.title, amount, payer, dueDate: dueDate || '', involved } : e,
+        e.id === id
+          ? { ...e, title: patch.title, amount, payer, dueDate: dueDate || '', involved, sharesCents: patch.shares_cents }
+          : e,
       ),
     );
     return null;

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Pencil, Trash2, ArrowRight, Receipt } from 'lucide-react';
+import { Calendar, Download, Pencil, Trash2, ArrowRight, Receipt } from 'lucide-react';
 import { EmptyState } from './ui';
 import { formatBRL, formatDate, formatDateTime } from '../lib/format';
+import { downloadCsv } from '../lib/export';
 
 const FILTERS = [
   { id: 'all', label: 'Tudo' },
@@ -36,6 +37,14 @@ export default function HistoryView({ expenses, user, isAdmin, onDelete, onEdit 
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Extrato</h1>
           <p className="mt-1 text-sm text-slate-400">{expenses.length} registros no total</p>
         </div>
+        <button
+          type="button"
+          onClick={() => downloadCsv(list)}
+          disabled={list.length === 0}
+          className="btn btn-ghost min-h-9 text-xs"
+        >
+          <Download className="size-4" aria-hidden="true" /> Exportar CSV
+        </button>
         <div role="group" aria-label="Filtrar extrato" className="glass flex gap-1 rounded-2xl p-1">
           {FILTERS.map((f) => (
             <button
@@ -89,8 +98,10 @@ export default function HistoryView({ expenses, user, isAdmin, onDelete, onEdit 
                     </span>
                   ) : (
                     <span>
-                      <span className="font-medium text-slate-200">{exp.payer}</span> pagou · dividido entre{' '}
-                      {exp.involved.length} {exp.involved.length === 1 ? 'pessoa' : 'pessoas'}
+                      <span className="font-medium text-slate-200">{exp.payer}</span> pagou ·{' '}
+                      {exp.sharesCents
+                        ? `divisão personalizada entre ${exp.involved.length}`
+                        : `dividido entre ${exp.involved.length} ${exp.involved.length === 1 ? 'pessoa' : 'pessoas'}`}
                     </span>
                   )}
                 </div>

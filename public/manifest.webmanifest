@@ -1,0 +1,15 @@
+{
+  "name": "PatotaFin · Contas da patota",
+  "short_name": "PatotaFin",
+  "description": "Divida despesas com a patota e acerte as contas sem confusão.",
+  "lang": "pt-BR",
+  "start_url": "/#/dividas",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050304",
+  "theme_color": "#050304",
+  "icons": [
+    { "src": "/img/logo.png", "sizes": "500x500", "type": "image/png", "purpose": "any" }
+  ]
+}

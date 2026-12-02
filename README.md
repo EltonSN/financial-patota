@@ -10,10 +10,13 @@ Aplicativo web (mobile-first) para dividir despesas de um grupo de amigos ("a Pa
   - composição do valor (cada lançamento soma ou abate);
   - data limite (maior vencimento entre os lançamentos do par);
   - chave Pix do credor com botão "Copiar";
-  - botão **Liquidar Pgt** para registrar pagamento total ou parcial.
-- **Lançar despesa** – valor, descrição, quem pagou, vencimento opcional e entre quem dividir (divisão igualitária, com atalhos "Todos" / "Só pagador").
+  - botão **Registrar pagamento** (total ou parcial).
+- **Lançar despesa** – valor, descrição, quem pagou, vencimento opcional e entre quem dividir (divisão igual ou com **valores diferentes** por pessoa, com atalhos "Todos" / "Só quem pagou").
 - **Histórico (extrato)** – todos os lançamentos e pagamentos, do mais recente ao mais antigo. Quem fez o lançamento (e o administrador logado) pode **editar** ou **apagar**; pagamentos só podem ser apagados.
-- Perfil individual vê apenas as dívidas em que está envolvido; "Geral" vê todas.
+- **Exportar CSV** do extrato (respeita o filtro; abre no Excel pt-BR).
+- **Tempo real** – mudanças feitas em outro dispositivo aparecem sozinhas (Supabase Realtime) e a aba recarrega ao voltar ao foco.
+- **PWA** – instalável na tela inicial (manifest + service worker simples; dados nunca são cacheados).
+- Perfil individual vê apenas as dívidas em que está envolvido; a visão geral fica na Administração.
 
 ## Stack
 
@@ -21,7 +24,7 @@ Aplicativo web (mobile-first) para dividir despesas de um grupo de amigos ("a Pa
 | --- | --- |
 | UI | React 19 (JavaScript/JSX), layout responsivo mobile + desktop, glassmorphism |
 | Build/dev | Vite 8 + `@vitejs/plugin-react` |
-| Estilo | Tailwind CSS 4 (`@tailwindcss/vite`), tema neon escuro |
+| Estilo | Tailwind CSS 4 (`@tailwindcss/vite`), tema escuro (fundo preto, glow carmim) |
 | Fonte / ícones | Plus Jakarta Sans (Google Fonts) / `lucide-react` |
 | Backend/DB/Auth | Supabase (Postgres + Auth, acesso direto do browser com a anon key) |
 | Lint | ESLint 9 (flat config, react-hooks, react-refresh) |
@@ -32,7 +35,7 @@ Aplicativo web (mobile-first) para dividir despesas de um grupo de amigos ("a Pa
 ```
 financeiro-patota/
 ├── index.html
-├── supabase/migrations/001_members_settings.sql   # tabelas members/app_settings + RLS
+├── supabase/migrations/       # 001–004 (schema, RLS, rename_member, realtime)
 └── src/
     ├── main.jsx
     ├── App.jsx               # orquestra hooks, rotas (hash) e telas
@@ -40,8 +43,9 @@ financeiro-patota/
     ├── index.css             # tokens, glassmorphism e componentes utilitários
     ├── lib/
     │   ├── debts.js          # cálculo de dívidas (centavos inteiros, puro e testável)
-    │   └── format.js         # moeda, datas e parse de valores (pt-BR)
-    ├── hooks/                # useAuth, useMembers, useExpenses, useRoute
+    │   ├── format.js         # moeda, datas e parse de valores (pt-BR)
+    │   └── export.js         # CSV do extrato
+    ├── hooks/                # useAuth, useMembers, useExpenses, useRoute, useLiveReload
     └── components/           # AppShell, ProfilePicker, DebtsView, ExpenseForm,
                               # HistoryView, SettlementModal, AdminView, ui
 ```
@@ -59,7 +63,7 @@ Tabela `expenses`:
 
 | Coluna | Descrição |
 | --- | --- |
-| `id` | texto, gerado no cliente (`Date.now().toString()`) |
+| `id` | texto, gerado no cliente (UUID) |
 | `title` | descrição |
 | `amount` | valor total |
 | `payer` | nome de quem pagou |
@@ -67,10 +71,10 @@ Tabela `expenses`:
 | `involved` | lista de nomes que dividem o valor |
 | `date_added` | timestamp ISO |
 | `is_settlement` | `true` quando é pagamento de dívida |
+| `created_by` | nome de quem lançou |
+| `shares_cents` | partes em centavos, na mesma ordem de `involved` (`null` = divisão igual) |
 
-> A tabela `expenses` já existia; sua estrutura acima foi deduzida do código.
-
-Migrações: `001_members_settings.sql` (membros/configurações) e `002_expenses_created_by.sql` (coluna `created_by` em `expenses`).
+Migrações em `supabase/migrations/` (rodar em ordem): `001` membros/configurações, `002` `created_by`, `003` baseline + RLS de `expenses` (políticas ainda abertas), `004` `shares_cents`, função `rename_member` (renomear atômico) e publicação Realtime.
 
 Tabelas novas (001):
 
@@ -84,7 +88,7 @@ RLS: leitura aberta (anon) e escrita só para usuários autenticados (admin).
 Pré-requisitos: Node.js 20+ e um projeto Supabase.
 
 1. `npm install`
-2. No Supabase, rode `supabase/migrations/001_members_settings.sql` (SQL Editor).
+2. No Supabase (SQL Editor), rode em ordem `supabase/migrations/001` a `004`.
 3. Em *Authentication > Users*, crie o usuário administrador (e-mail + senha) e desative *Allow new users to sign up*.
 4. Crie `.env.local` (ignorado pelo git via `*.local`):
 
@@ -104,6 +108,7 @@ npm run dev       # servidor de desenvolvimento
 npm run build     # build de produção em dist/
 npm run preview   # serve o build localmente
 npm run lint      # ESLint
+npm test          # testes (Vitest)
 ```
 
 ## Deploy

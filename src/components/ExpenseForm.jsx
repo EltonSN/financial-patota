@@ -4,6 +4,8 @@ import { Field } from './ui';
 import { formatBRL, parseMoney, toCents } from '../lib/format';
 import { splitCents } from '../lib/debts';
 
+const fmtCents = (c) => (c / 100).toFixed(2).replace('.', ',');
+
 /**
  * Formulário de despesa. Sem `initial` cria um lançamento; com `initial` edita um existente
  * (renderizado dentro de um Modal, com `onCancel`).
@@ -18,6 +20,12 @@ export default function ExpenseForm({ members, defaultPayer, onSubmit, initial =
   );
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? '');
   const [involved, setInvolved] = useState(initial ? initial.involved : names);
+  const [custom, setCustom] = useState(Boolean(initial?.sharesCents));
+  const [values, setValues] = useState(() =>
+    Object.fromEntries(
+      (initial?.sharesCents ? initial.involved : []).map((n, i) => [n, fmtCents(initial.sharesCents[i])]),
+    ),
+  );
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
@@ -25,6 +33,21 @@ export default function ExpenseForm({ members, defaultPayer, onSubmit, initial =
   const validValue = value > 0;
   const shares = validValue && involved.length ? splitCents(toCents(value), involved.length) : [];
   const hasRemainder = shares.length > 1 && shares[0] !== shares[shares.length - 1];
+
+  // Divisão desigual: cada selecionado informa a sua parte; a soma precisa fechar com o total.
+  const selected = names.filter((n) => involved.includes(n));
+  const customCents = selected.map((n) => {
+    const v = parseMoney(values[n] ?? '');
+    return v >= 0 ? toCents(v) : 0;
+  });
+  const customSum = customCents.reduce((a, b) => a + b, 0);
+  const diff = validValue ? toCents(value) - customSum : 0;
+
+  const spreadEqually = () => {
+    if (!validValue || !selected.length) return;
+    const parts = splitCents(toCents(value), selected.length);
+    setValues(Object.fromEntries(selected.map((n, i) => [n, fmtCents(parts[i])])));
+  };
 
   const toggle = (name) =>
     setInvolved((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]));
@@ -36,6 +59,12 @@ export default function ExpenseForm({ members, defaultPayer, onSubmit, initial =
     if (!title.trim()) next.title = 'Descreva o gasto. Ex.: Churrasco de sábado';
     if (!payer) next.payer = 'Selecione quem pagou.';
     if (involved.length === 0) next.involved = 'Selecione pelo menos uma pessoa para dividir.';
+    else if (custom && validValue && diff !== 0) {
+      next.shares =
+        diff > 0
+          ? `Faltam ${formatBRL(diff / 100)} para fechar o valor total.`
+          : `As partes passam ${formatBRL(-diff / 100)} do valor total.`;
+    }
     setErrors(next);
     const first = Object.keys(next)[0];
     if (first) {
@@ -48,7 +77,8 @@ export default function ExpenseForm({ members, defaultPayer, onSubmit, initial =
       amount: toCents(value) / 100,
       payer,
       dueDate,
-      involved: names.filter((n) => involved.includes(n)),
+      involved: selected,
+      sharesCents: custom ? customCents : null,
     });
     setSaving(false);
     if (err) setErrors({ form: 'Não foi possível salvar a despesa. Verifique a conexão e tente novamente.' });
@@ -151,7 +181,57 @@ export default function ExpenseForm({ members, defaultPayer, onSubmit, initial =
           })}
         </div>
         {errors.involved && <p className="mt-2 text-xs font-medium text-rose-300">{errors.involved}</p>}
-        {shares.length > 0 && (
+        <div role="group" aria-label="Tipo de divisão" className="mt-4 flex gap-1 rounded-xl bg-white/[0.04] p-1">
+          {[
+            [false, 'Igual'],
+            [true, 'Valores diferentes'],
+          ].map(([on, label]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={custom === on}
+              onClick={() => {
+                setCustom(on);
+                if (on && Object.keys(values).length === 0) spreadEqually();
+              }}
+              className={`min-h-9 flex-1 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                custom === on ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {custom && selected.length > 0 && (
+          <div className="mt-3 space-y-2">
+            {selected.map((n) => (
+              <div key={n} className="flex items-center gap-3">
+                <label htmlFor={`exp-share-${n}`} className="min-w-0 flex-1 truncate text-sm text-slate-300" translate="no">
+                  {n}
+                </label>
+                <input
+                  id={`exp-share-${n}`}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="0,00…"
+                  value={values[n] ?? ''}
+                  onChange={(e) => setValues((prev) => ({ ...prev, [n]: e.target.value }))}
+                  className="input tnum !w-32 text-right"
+                />
+              </div>
+            ))}
+            <div className="flex items-center justify-between gap-3 pt-1 text-xs" aria-live="polite">
+              <button type="button" className="chip hover:bg-white/10" onClick={spreadEqually}>
+                Distribuir igualmente
+              </button>
+              <span className={`tnum font-semibold ${validValue && diff === 0 ? 'text-emerald-300' : 'text-slate-300'}`}>
+                {!validValue ? 'Informe o valor total' : diff === 0 ? 'Valor fechado' : diff > 0 ? `Faltam ${formatBRL(diff / 100)}` : `Passou ${formatBRL(-diff / 100)}`}
+              </span>
+            </div>
+            {errors.shares && <p className="text-xs font-medium text-rose-300">{errors.shares}</p>}
+          </div>
+        )}
+        {!custom && shares.length > 0 && (
           <p className="tnum mt-4 border-t border-white/10 pt-4 text-center text-sm text-slate-300" aria-live="polite">
             {hasRemainder
               ? `≈ ${formatBRL(shares[shares.length - 1] / 100)} a ${formatBRL(shares[0] / 100)} por pessoa`

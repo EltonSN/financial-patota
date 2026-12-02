@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { useLiveReload } from './useLiveReload';
 
 const DEFAULT_SETTINGS = { group_name: 'Financeiro Patota' };
 
@@ -12,7 +13,7 @@ async function fetchMembers() {
     members: m.data ?? [],
     settings: s.data ?? DEFAULT_SETTINGS,
     loading: false,
-    error: m.error ? m.error.message : null,
+    error: (m.error ?? s.error)?.message ?? null,
   };
 }
 
@@ -25,15 +26,30 @@ export function useMembers() {
     error: null,
   });
 
-  const reload = useCallback(async () => setState(await fetchMembers()), []);
+  const loaded = useRef(false);
+
+  const reload = useCallback(async () => {
+    const next = await fetchMembers();
+    // Falha em recarga depois de já ter dados não derruba a tela: mantém o que há.
+    if (next.error && loaded.current) return;
+    if (!next.error) loaded.current = true;
+    setState(next);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    fetchMembers().then((next) => active && setState(next));
+    fetchMembers().then((next) => {
+      if (!active) return;
+      if (!next.error) loaded.current = true;
+      setState(next);
+    });
     return () => {
       active = false;
     };
   }, []);
+
+  useLiveReload('members', reload);
+  useLiveReload('app_settings', reload);
 
   return { ...state, reload };
 }

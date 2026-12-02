@@ -170,26 +170,17 @@ function AdminPanel({ session, signOut, members, settings, onChanged, onRenamed,
   };
 
   const saveMember = async (member, patch) => {
-    const { error } = await supabase.from('members').update(patch).eq('id', member.id);
-    if (error) return friendly(error);
+    const { name, ...rest } = patch;
+    const renamed = name !== member.name;
 
-    if (patch.name !== member.name) {
-      // Propaga o novo nome para o histórico (payer + involved).
-      const { data, error: readErr } = await supabase.from('expenses').select('id, payer, involved');
-      if (readErr) return friendly(readErr);
-      for (const row of data) {
-        if (row.payer !== member.name && !(row.involved ?? []).includes(member.name)) continue;
-        const { error: upErr } = await supabase
-          .from('expenses')
-          .update({
-            payer: row.payer === member.name ? patch.name : row.payer,
-            involved: (row.involved ?? []).map((n) => (n === member.name ? patch.name : n)),
-          })
-          .eq('id', row.id);
-        if (upErr) return friendly(upErr);
-      }
-      onRenamed(member.name, patch.name);
+    // Renomear é atômico no banco (membro + histórico: pagador, envolvidos e autor).
+    if (renamed) {
+      const { error } = await supabase.rpc('rename_member', { old_name: member.name, new_name: name });
+      if (error) return friendly(error);
     }
+    const { error } = await supabase.from('members').update(rest).eq('id', member.id);
+    if (error) return friendly(error);
+    if (renamed) onRenamed(member.name, name);
     await Promise.all([onChanged(), loadUsage()]);
     return null;
   };

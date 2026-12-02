@@ -102,7 +102,7 @@ function DebtRow({ debt, perspective, pix, onSettle, onCopied, id }) {
           <p className="tnum text-xs text-slate-500">
             {det.isSettlement
               ? 'Pagamento abatido'
-              : `${formatBRL(det.amount)} · dividido entre ${det.involved.length} ${det.involved.length === 1 ? 'pessoa' : 'pessoas'}`}
+              : `${formatBRL(det.amount)} · ${det.sharesCents ? 'divisão personalizada' : `dividido entre ${det.involved.length} ${det.involved.length === 1 ? 'pessoa' : 'pessoas'}`}`}
             {det.dueDate && !det.isSettlement && ` · vence ${formatDate(det.dueDate)}`}
           </p>
         </div>
