@@ -120,6 +120,19 @@ VITE_SUPABASE_ANON_KEY=sua_anon_key
 
 > `VITE_MEMBERS` e `VITE_PIX_KEYS` não são mais usadas — membros e Pix agora ficam no banco.
 
+### Notificações push (opcional)
+
+Só para membros com PIN (ativam em *Configurações*). Passos:
+
+1. Rode `supabase/migrations/010_push_notifications.sql`.
+2. Gere as chaves VAPID: `npx web-push generate-vapid-keys`.
+3. Coloque a **pública** no `.env.local` / variáveis do deploy: `VITE_VAPID_PUBLIC_KEY=...`.
+4. Publique a função com a **privada** como secret (nunca no código):
+   `supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:seu@email`
+   e `supabase functions deploy notify`.
+
+No iPhone o app precisa estar instalado pela Tela de Início (iOS 16.4+). Só funciona no build publicado (HTTPS), não no `npm run dev`.
+
 ## Scripts
 
 ```bash

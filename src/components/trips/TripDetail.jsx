@@ -62,6 +62,9 @@ function MembersTab({ trip, user, patotaMembers, pixOf, notify, tripsState }) {
 
   return (
     <div className="space-y-4">
+      <p className="px-1 text-sm text-slate-400">
+        {trip.members.length === 1 ? '1 membro confirmado' : `${trip.members.length} membros confirmados`}
+      </p>
       <ul className="space-y-2">
         {trip.members.map((m) => (
           <li key={m.id} className="glass flex items-center gap-3 rounded-2xl p-3">

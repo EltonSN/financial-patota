@@ -14,6 +14,7 @@ export default function CostForm({ trip, user, initial = null, onSubmit, onCance
   const [title, setTitle] = useState(initial?.title ?? '');
   const [category, setCategory] = useState(initial?.category ?? 'estadia');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [link, setLink] = useState(initial?.link ?? '');
   const [amount, setAmount] = useState(initial ? (initial.amountCents / 100).toFixed(2).replace('.', ',') : '');
   const [payer, setPayer] = useState(initial?.payer ?? (names.includes(user) ? user : names[0] ?? ''));
   const [involved, setInvolved] = useState(initial ? Object.keys(initial.shares) : names);
@@ -54,10 +55,17 @@ export default function CostForm({ trip, user, initial = null, onSubmit, onCance
       document.getElementById(`cost-${first}`)?.focus();
       return;
     }
+    const trimmedLink = link.trim();
+    if (category === 'estadia' && trimmedLink && !/^https?:\/\/\S+\.\S+/i.test(trimmedLink)) {
+      setErrors({ link: 'Informe um link completo. Ex.: https://www.airbnb.com.br/…' });
+      document.getElementById('cost-link')?.focus();
+      return;
+    }
     setSaving(true);
     const err = await onSubmit({
       title,
       description,
+      link: trimmedLink,
       category,
       amountCents: cents,
       payer,
@@ -121,6 +129,25 @@ export default function CostForm({ trip, user, initial = null, onSubmit, onCance
           className="input min-h-24 resize-y py-3"
         />
       </Field>
+
+      {category === 'estadia' && (
+        <Field label="Link da estadia (opcional)" htmlFor="cost-link" error={errors.link} hint="Site da hospedagem, anúncio ou reserva.">
+          <input
+            id="cost-link"
+            name="link"
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://…"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            aria-invalid={Boolean(errors.link)}
+            aria-describedby={errors.link ? 'cost-link-error' : undefined}
+            className="input"
+          />
+        </Field>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-5">
         <Field label="Valor total (R$)" htmlFor="cost-amount" error={errors.amount}>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, Pencil, Trash2 } from 'lucide-react';
+import { ChevronDown, ExternalLink, Pencil, Trash2 } from 'lucide-react';
 import { Avatar } from '../ui';
 import { categoryLabel, costProgress, installmentsFor, memberStatus, todayISO } from '../../lib/trips';
 import { formatCents, formatDate } from '../../lib/format';
@@ -56,6 +56,9 @@ function MemberRow({ cost, member, user, onSet }) {
   const share = cost.shares[member] ?? 0;
   const id = `sched-${cost.id}-${member.replace(/\W/g, '')}`;
   const isPayer = member === cost.payer;
+  // O selo mais largo ("Aguardando confirmação") vai abaixo do nome; os demais ficam à direita.
+  const stacked = status.kind === 'claimed';
+  const badge = <StatusBadge kind={status.kind} label={status.kind === 'partial' ? `${status.paid}/${status.total} pagas` : undefined} />;
 
   return (
     <li className="rounded-2xl bg-white/[0.04]">
@@ -79,8 +82,9 @@ function MemberRow({ cost, member, user, onSet }) {
                 ? `${formatCents(monthly)}/mês · ${status.total}x`
                 : formatCents(share)}
           </p>
+          {stacked && <span className="mt-1.5 inline-flex">{badge}</span>}
         </div>
-        <StatusBadge kind={status.kind} label={status.kind === 'partial' ? `${status.paid}/${status.total} pagas` : undefined} />
+        {!stacked && <span className="shrink-0">{badge}</span>}
         {!isPayer && <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-slate-500 transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />}
       </button>
       {!isPayer && (
@@ -133,7 +137,9 @@ export default function CostCard({ cost, user, pixOf, notify, onSet, onEdit, onD
             <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-slate-400">
               <span>{progress.debtors.length ? `${progress.settled}/${progress.debtors.length} quitaram` : 'Só o responsável'}</span>
               {cost.installments > 1 ? (
-                <span className="tnum">{cost.installments}x de ≈ {formatCents(perMonth)} por pessoa</span>
+                <span className="tnum">
+                  {cost.installments}x de ≈ {formatCents(perMonth)} = {formatCents(equalPart)} por pessoa
+                </span>
               ) : (
                 <span>À vista{cost.firstDue && ` · vence ${formatDate(cost.firstDue)}`}</span>
               )}
@@ -148,6 +154,17 @@ export default function CostCard({ cost, user, pixOf, notify, onSet, onEdit, onD
           <div className="space-y-4 px-4 pb-4">
             {cost.description && <p className="whitespace-pre-line text-pretty rounded-2xl bg-white/[0.04] p-3 text-sm text-slate-300">{cost.description}</p>}
 
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                {cost.link ? (
+                  <a href={cost.link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost min-h-11 !px-3 text-xs">
+                    <ExternalLink className="size-4" aria-hidden="true" /> Abrir link da estadia
+                  </a>
+                ) : (
+                  <span />
+                )}
+                <PixButton pix={pixOf(cost.payer)} name={cost.payer} notify={notify} />
+            </div>
+
             <div>
               <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Quem paga e quanto</h4>
               <ul className="space-y-2">
@@ -157,9 +174,8 @@ export default function CostCard({ cost, user, pixOf, notify, onSet, onEdit, onD
               </ul>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
-              <PixButton pix={pixOf(cost.payer)} name={cost.payer} notify={notify} />
-              {canManage && (
+            {canManage && (
+              <div className="flex justify-end border-t border-white/10 pt-3">
                 <div className="flex gap-1">
                   <button type="button" onClick={() => onEdit(cost)} aria-label={`Editar ${cost.title}`} className="grid size-11 place-items-center rounded-xl text-slate-400 transition-colors hover:bg-white/10 hover:text-white">
                     <Pencil className="size-4" aria-hidden="true" />
@@ -168,8 +184,8 @@ export default function CostCard({ cost, user, pixOf, notify, onSet, onEdit, onD
                     <Trash2 className="size-4" aria-hidden="true" />
                   </button>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

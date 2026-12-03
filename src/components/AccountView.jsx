@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { Camera, KeyRound, LogOut, Moon, Save, Sun, Trash2 } from 'lucide-react';
+import { Bell, BellOff, Camera, KeyRound, LogOut, Moon, Save, Sun, Trash2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { squareJpeg } from '../lib/image';
 import { PIN_MIN, cleanPin, isValidPin, pinErrorMessage } from '../lib/pin';
+import { usePush } from '../hooks/usePush';
 import { Avatar, Field } from './ui';
 
 const ERRORS = {
@@ -213,6 +214,44 @@ function PinSection({ notify }) {
   );
 }
 
+const PUSH_ERRORS = {
+  denied: 'A permissão foi negada. Libere as notificações deste site nas configurações do navegador.',
+  server: 'Não foi possível registrar este aparelho. Tente novamente.',
+  failed: 'Não foi possível alterar as notificações agora. Tente novamente.',
+};
+
+function NotificationsSection() {
+  const { support, configured, checked, enabled, busy, error, denied, enable, disable } = usePush();
+
+  let note = null;
+  if (support === 'ios_install') note = 'No iPhone, instale o app primeiro: no Safari, toque em Compartilhar › Adicionar à Tela de Início e abra por lá.';
+  else if (support === 'unsupported') note = 'Este navegador não oferece notificações.';
+  else if (support === 'dev') note = 'Disponível apenas no app publicado.';
+  else if (!configured) note = 'As notificações ainda não foram configuradas neste ambiente.';
+  else if (denied) note = PUSH_ERRORS.denied;
+
+  const canToggle = !note && checked;
+
+  return (
+    <section aria-labelledby="sec-notif" className="glass space-y-3 rounded-2xl p-4">
+      <h2 id="sec-notif" className="text-sm font-semibold uppercase tracking-wider text-slate-400">Notificações</h2>
+      <p className="text-sm text-slate-300">
+        Receba um aviso neste aparelho quando surgir uma cobrança, um pagamento de dívida for registrado ou uma parcela do PatoTrip for marcada ou confirmada.
+      </p>
+      {canToggle && (
+        <button type="button" disabled={busy} onClick={enabled ? disable : enable} aria-pressed={enabled} className={`btn w-full sm:w-auto ${enabled ? 'btn-ghost' : 'btn-primary'}`}>
+          {enabled ? <BellOff className="size-4" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
+          {busy ? 'Aguarde…' : enabled ? 'Desativar notificações' : 'Ativar notificações'}
+        </button>
+      )}
+      {canToggle && enabled && <p className="text-xs font-medium text-emerald-300">Ativadas neste aparelho.</p>}
+      {note && <p role="status" className="text-xs font-medium text-slate-400">{note}</p>}
+      {error && <p role="alert" className="text-xs font-medium text-rose-300">{PUSH_ERRORS[error]}</p>}
+      <p className="text-xs text-slate-500">A configuração vale só para este aparelho. Em outro celular, ative por lá.</p>
+    </section>
+  );
+}
+
 /** Configurações do membro logado com PIN: foto, nome, Pix, PIN e tema. */
 export default function AccountView({ member, theme, setTheme, onSaved, onLogout, notify }) {
   return (
@@ -225,6 +264,7 @@ export default function AccountView({ member, theme, setTheme, onSaved, onLogout
       <PhotoSection member={member} onSaved={onSaved} />
       <ProfileSection member={member} onSaved={onSaved} notify={notify} />
       <PinSection notify={notify} />
+      <NotificationsSection />
 
       <section aria-labelledby="sec-theme" className="space-y-3">
         <h2 id="sec-theme" className="px-1 text-sm font-semibold uppercase tracking-wider text-slate-400">Aparência</h2>

@@ -21,6 +21,7 @@ import AdminView from './components/AdminView';
 import TripsView from './components/trips/TripsView';
 import MyInstallmentsView from './components/trips/MyInstallmentsView';
 import { Spinner, Toast, Modal } from './components/ui';
+import { sendNotify, unsubscribeThisDevice } from './lib/push';
 
 // Perfil do PatoTrip (espaço público, sem PIN). A Patota usa a sessão do PIN (banco), não o localStorage.
 const GUEST_KEY = 'patotrip_user';
@@ -87,6 +88,7 @@ export default function App() {
   const switchUser = async () => {
     setPinTarget(null);
     if (user) {
+      await unsubscribeThisDevice();
       await pin.logout();
       go('inicio');
     } else {
@@ -229,6 +231,7 @@ export default function App() {
       paid: 'Recebimento confirmado!',
       claimed: 'Marcado como pago. Aguardando confirmação.',
     };
+    if (!err && next) sendNotify({ type: 'installment', cost_id: cost.id, member, number });
     notify(err ? 'Não foi possível atualizar a parcela.' : (ok[next] ?? 'Parcela desfeita.'), err ? 'error' : 'ok');
   };
 

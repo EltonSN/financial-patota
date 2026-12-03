@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { sendNotify } from '../lib/push';
 import { useLiveReload } from './useLiveReload';
 
 // snake_case (banco) -> camelCase (app)
@@ -57,6 +58,7 @@ export function useExpenses() {
     const { error: err } = await supabase.from('expenses').insert([row]);
     if (err) return err.message;
     setExpenses((prev) => [...prev, fromRow(row)]);
+    sendNotify({ type: 'expense', id: row.id });
     return null;
   }, []);
 

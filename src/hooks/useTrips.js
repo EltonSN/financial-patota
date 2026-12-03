@@ -37,6 +37,7 @@ export function buildTrips(raw) {
         tripId: c.trip_id,
         title: c.title,
         description: c.description ?? '',
+        link: c.link ?? '',
         category: c.category,
         amountCents: c.amount_cents,
         payer: c.payer,
@@ -142,6 +143,7 @@ export function useTrips(enabled) {
         const row = {
           title: c.title.trim(),
           description: c.description.trim() || null,
+          link: c.category === 'estadia' ? c.link?.trim() || null : null,
           category: c.category,
           amount_cents: c.amountCents,
           payer: c.payer,
