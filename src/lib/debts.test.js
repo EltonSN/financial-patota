@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balancesFor, computeDebts, splitCents, totalsFor } from './debts';
+import { balancesFor, computeDebts, pairStatement, splitCents, totalsFor } from './debts';
 
 let seq = 0;
 const exp = (payer, amount, involved, extra = {}) => ({
@@ -176,5 +176,55 @@ describe('divisão desigual (sharesCents)', () => {
   it('sharesCents com tamanho errado cai na divisão igual', () => {
     const [d] = computeDebts([exp('Ana', 100, ['Ana', 'Bia'], { sharesCents: [10] })]);
     expect(d.cents).toBe(5000);
+  });
+});
+
+describe('pairStatement', () => {
+  const list = [
+    { id: '1', title: 'Pizza', amount: 100, payer: 'Ana', involved: ['Ana', 'Bia'], sharesCents: null, isSettlement: false, dateAdded: '2026-01-01' },
+    { id: '2', title: 'Cinema', amount: 40, payer: 'Ana', involved: ['Ana', 'Bia'], sharesCents: null, isSettlement: false, dateAdded: '2026-01-02' },
+    { id: '3', title: 'Pagamento de Dívida', amount: 30, payer: 'Bia', involved: ['Ana'], sharesCents: null, isSettlement: true, dateAdded: '2026-01-03' },
+    { id: '4', title: 'Outra', amount: 20, payer: 'Ana', involved: ['Ana', 'Bia'], sharesCents: null, isSettlement: false, dateAdded: '2026-01-04' },
+  ];
+
+  it('soma só o que veio até o pagamento e calcula o que resta', () => {
+    const s = pairStatement(list, 'Bia', 'Ana', '3');
+    expect(s.details.map((d) => d.id)).toEqual(['1', '2', '3']);
+    expect(s.chargeCents).toBe(7000);
+    expect(s.creditCents).toBe(3000);
+    expect(s.restCents).toBe(4000);
+  });
+
+  it('ignora lançamentos de outras pessoas', () => {
+    const s = pairStatement([...list, { ...list[0], id: '5', payer: 'Caio', involved: ['Caio', 'Ana'] }], 'Bia', 'Ana', '3');
+    expect(s.details).toHaveLength(3);
+  });
+});
+
+describe('ciclo da dívida', () => {
+  const e = (id, payer, involved, amount, dateAdded, isSettlement = false) => ({
+    id, title: id, amount, payer, involved, sharesCents: null, isSettlement, dateAdded,
+  });
+  const base = [
+    e('velha', 'Ana', ['Ana', 'Bia'], 100, '2026-01-01'),
+    e('pago', 'Bia', ['Ana'], 50, '2026-01-02', true),
+    e('nova', 'Ana', ['Ana', 'Bia'], 10, '2026-01-03'),
+  ];
+
+  it('depois de quitar, a composição mostra só a dívida nova', () => {
+    const [debt] = computeDebts(base);
+    expect(debt.cents).toBe(500);
+    expect(debt.details.map((d) => d.id)).toEqual(['nova']);
+  });
+
+  it('o extrato do pagamento antigo continua completo', () => {
+    const s = pairStatement(base, 'Bia', 'Ana', 'pago');
+    expect(s.details.map((d) => d.id)).toEqual(['velha', 'pago']);
+    expect(s.restCents).toBe(0);
+  });
+
+  it('um novo pagamento só considera o ciclo atual', () => {
+    const s = pairStatement([...base, e('pago2', 'Bia', ['Ana'], 5, '2026-01-04', true)], 'Bia', 'Ana', 'pago2');
+    expect(s.details.map((d) => d.id)).toEqual(['nova', 'pago2']);
   });
 });

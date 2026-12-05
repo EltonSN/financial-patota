@@ -10,7 +10,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Avatar, EmptyState } from './ui';
-import { formatBRL, formatDate, formatDay } from '../lib/format';
+import { formatBRL, formatDate } from '../lib/format';
+import DebtStatement from './DebtStatement';
 import { balancesFor, totalsFor } from '../lib/debts';
 
 async function copyText(text) {
@@ -23,18 +24,6 @@ async function copyText(text) {
 }
 
 const signed = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatBRL(Math.abs(value))}`;
-
-const monthOf = (iso) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
-
-const monthTitle = (key) => {
-  if (!key) return 'Sem data';
-  const [y, m] = key.split('-').map(Number);
-  const text = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
 
 function MiniCard({ tone, icon: Icon, label, value, hint }) {
   const red = tone === 'owe';
@@ -78,56 +67,11 @@ function DebtRow({ debt, perspective, pix, onSettle, onCopied, id }) {
   const status = owes ? 'A pagar' : receives ? 'A receber' : 'Em aberto';
   const count = `${debt.details.length} ${debt.details.length === 1 ? 'lançamento' : 'lançamentos'}`;
 
-  const isCharge = (d) => d.whoOwes === debt.from && !d.isSettlement;
-  // Extrato completo do par, do mais recente ao mais antigo, agrupado por mês.
-  const months = [];
-  [...debt.details]
-    .sort((x, y) => String(y.dateAdded).localeCompare(String(x.dateAdded)))
-    .forEach((det) => {
-      const key = monthOf(det.dateAdded);
-      let group = months[months.length - 1];
-      if (!group || group.key !== key) {
-        group = { key, items: [] };
-        months.push(group);
-      }
-      group.items.push(det);
-    });
-
-  // Resumo considera todos os lançamentos, para sempre bater com o valor da dívida.
-  const sumCents = (list) => list.reduce((s, d) => s + d.splitCents, 0);
-  const chargeTotal = sumCents(debt.details.filter(isCharge)) / 100;
-  const creditTotal = sumCents(debt.details.filter((d) => !isCharge(d))) / 100;
   const labels = owes
     ? { charge: 'Total que você deve', credit: 'Total que você vai receber', rest: 'Resta pagar' }
     : receives
       ? { charge: 'Total que você vai receber', credit: 'Total que você deve', rest: 'Resta receber' }
       : { charge: `Total que ${debt.from} deve`, credit: `Total que ${debt.to} deve`, rest: 'Resta' };
-
-  const renderItem = (det, i) => {
-    const adds = isCharge(det);
-    return (
-      <li
-        key={`${det.id}-${i}`}
-        className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.05] px-3 py-2 text-sm"
-      >
-        <div className="min-w-0">
-          <p className={`truncate ${det.isSettlement ? 'font-semibold text-emerald-300' : 'text-slate-100'}`}>
-            {det.title}
-          </p>
-          <p className="tnum text-xs text-slate-500">
-            {formatDay(det.dateAdded)} ·{' '}
-            {det.isSettlement
-              ? 'Pagamento abatido'
-              : `${formatBRL(det.amount)} · ${det.sharesCents ? 'divisão personalizada' : `dividido entre ${det.involved.length} ${det.involved.length === 1 ? 'pessoa' : 'pessoas'}`}`}
-            {det.dueDate && !det.isSettlement && ` · vence ${formatDate(det.dueDate)}`}
-          </p>
-        </div>
-        <span className={`tnum shrink-0 font-semibold ${adds ? 'text-red-400' : 'text-emerald-300'}`}>
-          {adds ? '+' : '−'} {formatBRL(det.splitValue)}
-        </span>
-      </li>
-    );
-  };
 
   return (
     <li>
@@ -167,34 +111,7 @@ function DebtRow({ debt, perspective, pix, onSettle, onCopied, id }) {
               {debt.from} deve a {debt.to}
             </p>
 
-            <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Composição do valor
-              </h3>
-              <div className="space-y-4">
-                {months.map((g) => (
-                  <section key={g.key || 'sem-data'} aria-label={monthTitle(g.key)}>
-                    <h4 className="mb-1.5 px-1 text-xs font-medium text-slate-500">{monthTitle(g.key)}</h4>
-                    <ul className="space-y-1.5">{g.items.map(renderItem)}</ul>
-                  </section>
-                ))}
-              </div>
-
-              <dl className="tnum mt-3 space-y-1.5 rounded-2xl border border-white/10 bg-black/20 p-3 text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-slate-300">{labels.charge}</dt>
-                  <dd className="font-semibold text-red-400">{formatBRL(chargeTotal)}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-slate-300">{labels.credit}</dt>
-                  <dd className="font-semibold text-emerald-300">− {formatBRL(creditTotal)}</dd>
-                </div>
-                <div className="flex justify-between gap-3 border-t border-white/10 pt-2 text-base">
-                  <dt className="font-semibold">{labels.rest}</dt>
-                  <dd className="font-extrabold">{formatBRL(debt.amount)}</dd>
-                </div>
-              </dl>
-            </div>
+            <DebtStatement details={debt.details} from={debt.from} labels={labels} restValue={debt.amount} />
 
             <div className="grid min-w-0 gap-2 sm:grid-cols-2">
               {debt.maxDueDate && (
